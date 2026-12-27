@@ -1,0 +1,484 @@
+package com.frroutersetup.admin
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+@Composable
+fun RouterWorkspaceScreen(
+    router: RouterEntry?,
+    store: SecureStore,
+    onRefreshDashboard: () -> Unit
+) {
+    if (router == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("ড্যাশবোর্ড থেকে একটি রাউটার সিলেক্ট করুন।")
+        }
+        return
+    }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var subTab by remember { mutableIntStateOf(0) }
+    var requests by remember { mutableStateOf<List<PayRequestItem>>(emptyList()) }
+    var users by remember { mutableStateOf<List<UserItem>>(emptyList()) }
+    var packages by remember { mutableStateOf<List<PkgItem>>(emptyList()) }
+    var admins by remember { mutableStateOf<List<AdminItem>>(emptyList()) }
+    var generatedVouchers by remember { mutableStateOf<List<String>>(emptyList()) }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
+    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var qrTitle by remember { mutableStateOf("") }
+
+    fun loadWorkspaceData() {
+        scope.launch {
+            AdminApiClient.getRequests(router, "pending").onSuccess { requests = it }
+            AdminApiClient.getUsers(router).onSuccess { users = it }
+            AdminApiClient.getPackages(router).onSuccess { packages = it }
+            AdminApiClient.getAdmins(router).onSuccess { admins = it }
+        }
+    }
+
+    LaunchedEffect(router.id) { loadWorkspaceData() }
+
+    Column(Modifier.fillMaxSize()) {
+        Surface(color = Color(0xFF0F172A), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(router.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(router.baseUrl, color = Color(0xFF94A3B8), fontSize = 12.sp)
+            }
+        }
+
+        ScrollableTabRow(selectedTabIndex = subTab, edgePadding = 8.dp) {
+            Tab(selected = subTab == 0, onClick = { subTab = 0 }, text = { Text("পেমেন্ট (${requests.size})") })
+            Tab(selected = subTab == 1, onClick = { subTab = 1 }, text = { Text("ইউজার (${users.size})") })
+            Tab(selected = subTab == 2, onClick = { subTab = 2 }, text = { Text("ভাউচার") })
+            Tab(selected = subTab == 3, onClick = { subTab = 3 }, text = { Text("প্যাকেজ/বিলিং") })
+            Tab(selected = subTab == 4, onClick = { subTab = 4 }, text = { Text("নেটওয়ার্ক/LuCI") })
+            Tab(selected = subTab == 5, onClick = { subTab = 5 }, text = { Text("অ্যাডমিন ও ক্লোন") })
+        }
+
+        statusBanner?.let { msg ->
+            Surface(color = Color(0xFFECFDF5), modifier = Modifier.fillMaxWidth()) {
+                Text(msg, color = Color(0xFF065F46), fontSize = 13.sp, modifier = Modifier.padding(10.dp))
+            }
+        }
+
+        when (subTab) {
+            0 -> { // Pending Payments
+                LazyColumn(
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (requests.isEmpty()) {
+                        item { Text("কোনো পেন্ডিং পেমেন্ট নেই।", modifier = Modifier.padding(16.dp)) }
+                    }
+                    items(requests, key = { it.id }) { req ->
+                        Card(shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${req.method.uppercase()} • ৳${req.priceBdt}", fontWeight = FontWeight.Bold)
+                                    Text("TrxID: ${req.trxId}", fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F766E))
+                                }
+                                Text("মোবাইল: ${req.phone} • MAC: ${req.macAddress}", fontSize = 12.sp)
+                                Text("প্যাকেজ: ${req.packageName}", fontSize = 13.sp, color = Color(0xFF475569))
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                AdminApiClient.approveRequest(router, req.id)
+                                                    .onSuccess {
+                                                        statusBanner = it
+                                                        loadWorkspaceData()
+                                                        onRefreshDashboard()
+                                                    }
+                                                    .onFailure { statusBanner = it.message }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("OK (Approve)") }
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                AdminApiClient.rejectRequest(router, req.id)
+                                                    .onSuccess {
+                                                        statusBanner = it
+                                                        loadWorkspaceData()
+                                                        onRefreshDashboard()
+                                                    }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Reject") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> { // Users Management
+                LazyColumn(
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(users, key = { it.id }) { u ->
+                        var editDown by remember(u.id) { mutableStateOf((u.speedDownKbps / 1024).coerceAtLeast(1).toString()) }
+                        Card(shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${u.phone} (${u.sessionToken})", fontWeight = FontWeight.Bold)
+                                    Badge { Text(u.status.uppercase()) }
+                                }
+                                Text(
+                                    "${u.packageName} • Down ${u.speedDownKbps / 1024}M • Used ${u.dataUsedMb}MB • বাকি ${u.remainingSeconds / 60} মি",
+                                    fontSize = 12.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = editDown,
+                                        onValueChange = { editDown = it },
+                                        label = { Text("Mbps") },
+                                        modifier = Modifier.width(86.dp),
+                                        singleLine = true
+                                    )
+                                    Button(onClick = {
+                                        val kbps = (editDown.toIntOrNull() ?: 5) * 1024
+                                        scope.launch {
+                                            AdminApiClient.controlUser(router, u.id, "update", downKbps = kbps, upKbps = kbps / 2, addMinutes = 60)
+                                                .onSuccess { statusBanner = "স্পিড ও +৬০ মিনিট আপডেট হয়েছে"; loadWorkspaceData() }
+                                        }
+                                    }) { Text("+1h/Speed") }
+                                    OutlinedButton(onClick = {
+                                        val act = if (u.status == "blocked") "unblock" else "block"
+                                        scope.launch {
+                                            AdminApiClient.controlUser(router, u.id, act)
+                                                .onSuccess { statusBanner = "স্ট্যাটাস: $act"; loadWorkspaceData() }
+                                        }
+                                    }) {
+                                        Text(if (u.status == "blocked") "Unblock" else "Block")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            2 -> { // Bulk Voucher Generator
+                var selectedPkg by remember(packages) { mutableIntStateOf(packages.firstOrNull()?.id ?: 1) }
+                var countText by remember { mutableStateOf("10") }
+                LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Card {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("বাল্ক ভাউচার অটো-জেনারেটর", fontWeight = FontWeight.Bold)
+                                packages.forEach { p ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        RadioButton(selected = selectedPkg == p.id, onClick = { selectedPkg = p.id })
+                                        Text("${p.name} (৳${p.priceBdt})", fontSize = 13.sp)
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = countText,
+                                    onValueChange = { countText = it },
+                                    label = { Text("ভাউচার সংখ্যা (যেমন: 10, 50, 100)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            AdminApiClient.generateVouchers(router, selectedPkg, countText.toIntOrNull() ?: 10)
+                                                .onSuccess {
+                                                    generatedVouchers = it
+                                                    statusBanner = "${it.size}টি ভাউচার তৈরি হয়েছে!"
+                                                }
+                                                .onFailure { statusBanner = it.message }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("ভাউচার তৈরি করুন") }
+                            }
+                        }
+                    }
+                    if (generatedVouchers.isNotEmpty()) {
+                        item {
+                            Card {
+                                Column(Modifier.padding(14.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("তৈরিকৃত কোড (${generatedVouchers.size})", fontWeight = FontWeight.Bold)
+                                        IconButton(onClick = {
+                                            val txt = generatedVouchers.joinToString("\n")
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, "FR Router Setup Vouchers (${router.name}):\n$txt")
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "Share Vouchers"))
+                                        }) {
+                                            Icon(Icons.Default.Share, contentDescription = "Export")
+                                        }
+                                    }
+                                    Text(generatedVouchers.joinToString("  •  "), fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            3 -> { // Packages & Billing
+                var rName by remember(router.id) { mutableStateOf(router.name) }
+                var bkash by remember { mutableStateOf("01700000000") }
+                var nagad by remember { mutableStateOf("01800000000") }
+                var pkgName by remember { mutableStateOf("") }
+                var pkgMin by remember { mutableStateOf("1440") }
+                var pkgMbps by remember { mutableStateOf("10") }
+                var pkgDataMb by remember { mutableStateOf("0") }
+                var pkgPrice by remember { mutableStateOf("50") }
+
+                LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Card {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("বিকাশ / নগদ ও রাউটার নাম", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(rName, { rName = it }, label = { Text("Router Name") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(bkash, { bkash = it }, label = { Text("bKash Number") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(nagad, { nagad = it }, label = { Text("Nagad Number") }, modifier = Modifier.fillMaxWidth())
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            AdminApiClient.updateBilling(router, rName, bkash, nagad)
+                                                .onSuccess { statusBanner = it }
+                                                .onFailure { statusBanner = it.message }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("বিলিং সেটিংস সেভ করুন") }
+                            }
+                        }
+                    }
+                    item {
+                        Card {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("নতুন প্যাকেজ যোগ করুন", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(pkgName, { pkgName = it }, label = { Text("প্যাকেজের নাম") }, modifier = Modifier.fillMaxWidth())
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(pkgMin, { pkgMin = it }, label = { Text("মেয়াদ (মিনিট)") }, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(pkgMbps, { pkgMbps = it }, label = { Text("স্পিড (Mbps)") }, modifier = Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(pkgDataMb, { pkgDataMb = it }, label = { Text("ডাটা MB (0=Unl)") }, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(pkgPrice, { pkgPrice = it }, label = { Text("দাম (৳)") }, modifier = Modifier.weight(1f))
+                                }
+                                Button(
+                                    onClick = {
+                                        val down = (pkgMbps.toIntOrNull() ?: 5) * 1024
+                                        scope.launch {
+                                            AdminApiClient.addPackage(
+                                                router, pkgName, pkgMin.toIntOrNull() ?: 1440,
+                                                down, down / 2, pkgDataMb.toIntOrNull() ?: 0, pkgPrice.toIntOrNull() ?: 20
+                                            ).onSuccess {
+                                                pkgName = ""
+                                                statusBanner = "নতুন প্যাকেজ যোগ হয়েছে"
+                                                loadWorkspaceData()
+                                            }.onFailure { statusBanner = it.message }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("প্যাকেজ যোগ করুন") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            4 -> { // Automation 4: Network & Router Setup + LuCI Shortcut
+                var wanMode by remember { mutableStateOf("dhcp") }
+                var pppoeUser by remember { mutableStateOf("") }
+                var pppoePass by remember { mutableStateOf("") }
+                var wifiSsid by remember { mutableStateOf(router.name) }
+                var hostname by remember { mutableStateOf("FR-Router") }
+
+                LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Card {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Network & Router Setup (PPPoE / DHCP / WiFi)", fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = wanMode == "dhcp", onClick = { wanMode = "dhcp" }, label = { Text("Dynamic IP (DHCP)") })
+                                    FilterChip(selected = wanMode == "pppoe", onClick = { wanMode = "pppoe" }, label = { Text("PPPoE") })
+                                }
+                                if (wanMode == "pppoe") {
+                                    OutlinedTextField(pppoeUser, { pppoeUser = it }, label = { Text("PPPoE Username") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(pppoePass, { pppoePass = it }, label = { Text("PPPoE Password") }, modifier = Modifier.fillMaxWidth())
+                                }
+                                OutlinedTextField(wifiSsid, { wifiSsid = it }, label = { Text("Open WiFi SSID (পাসওয়ার্ড ছাড়া)") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(hostname, { hostname = it }, label = { Text("Router Hostname") }, modifier = Modifier.fillMaxWidth())
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            AdminApiClient.applyNetwork(router, wanMode, pppoeUser, pppoePass, wifiSsid, hostname)
+                                                .onSuccess { statusBanner = it }
+                                                .onFailure { statusBanner = it.message }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Save & Apply (15s Auto-Rollback Guard)") }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val luciHost = runCatching { Uri.parse(router.baseUrl).host }.getOrNull() ?: "192.168.1.1"
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://$luciHost/")))
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.OpenInBrowser, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Open OpenWrt LuCI")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            5 -> { // Unlimited Admins + Share Access QR + Backup & Clone
+                var newAdminUser by remember { mutableStateOf("") }
+                var newAdminPass by remember { mutableStateOf("") }
+                var newAdminRole by remember { mutableStateOf("manager") }
+
+                LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Card {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Backup & 1-Click Config Clone (Automation 2)", fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                AdminApiClient.exportConfig(router)
+                                                    .onSuccess { json ->
+                                                        store.saveLastBackupJson(json)
+                                                        statusBanner = "ব্যাকআপ সেভ হয়েছে (${json.length} bytes)"
+                                                    }
+                                                    .onFailure { statusBanner = it.message }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Backup Export") }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val saved = store.getLastBackupJson()
+                                            if (saved == null) {
+                                                statusBanner = "আগে অন্য রাউটার থেকে Backup Export করুন"
+                                            } else {
+                                                scope.launch {
+                                                    AdminApiClient.importConfig(router, saved)
+                                                        .onSuccess { statusBanner = it; loadWorkspaceData() }
+                                                        .onFailure { statusBanner = it.message }
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Clone Here") }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Card {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("আনলিমিটেড অ্যাডমিন ও QR শেয়ারিং", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(newAdminUser, { newAdminUser = it }, label = { Text("নতুন অ্যাডমিন ইউজারনেম") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(newAdminPass, { newAdminPass = it }, label = { Text("পাসওয়ার্ড") }, modifier = Modifier.fillMaxWidth())
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = newAdminRole == "manager", onClick = { newAdminRole = "manager" }, label = { Text("Manager") })
+                                    FilterChip(selected = newAdminRole == "super_admin", onClick = { newAdminRole = "super_admin" }, label = { Text("Super Admin") })
+                                }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            AdminApiClient.createAdmin(router, newAdminUser, newAdminPass, newAdminRole)
+                                                .onSuccess {
+                                                    newAdminUser = ""
+                                                    newAdminPass = ""
+                                                    statusBanner = "নতুন অ্যাডমিন তৈরি হয়েছে: ${it.username}"
+                                                    loadWorkspaceData()
+                                                }
+                                                .onFailure { statusBanner = it.message }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("নতুন অ্যাডমিন তৈরি করুন") }
+                            }
+                        }
+                    }
+
+                    items(admins, key = { it.id }) { adm ->
+                        Card {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("${adm.username} (${adm.role})", fontWeight = FontWeight.Bold)
+                                    Text("Token: ${adm.apiToken.take(14)}...", fontSize = 11.sp, color = Color(0xFF64748B))
+                                }
+                                FilledTonalButton(onClick = {
+                                    val payload = QrUtils.encodeAdminSharePayload(router, adm.apiToken, adm.username)
+                                    qrTitle = "Share Access: ${adm.username}"
+                                    qrBitmap = QrUtils.generateQrBitmap(payload)
+                                }) {
+                                    Icon(Icons.Default.QrCode2, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Share QR")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    qrBitmap?.let { bmp ->
+        AlertDialog(
+            onDismissRequest = { qrBitmap = null },
+            title = { Text(qrTitle) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(bitmap = bmp.asImageBitmap(), contentDescription = "QR", modifier = Modifier.size(230.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("অন্য যেকোনো অ্যাডমিন ফোন থেকে 'Scan Admin QR' দিয়ে এই রাউটার কন্ট্রোল করতে পারবে।", fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { qrBitmap = null }) { Text("Close") } }
+        )
+    }
+}

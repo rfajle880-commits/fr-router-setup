@@ -1,0 +1,101 @@
+{
+  "brand": "FR Router Setup",
+  "min_requirements": {
+    "flash_mb": 16,
+    "ram_mb": 128,
+    "recommended_openwrt": "23.05.5 / 24.10.0"
+  },
+  "models": [
+    {
+      "id": "glinet-mt3000",
+      "brand": "GL.iNet",
+      "model": "GL-MT3000 (Beryl AX)",
+      "arch": "mediatek/filogic",
+      "flash_mb": 256,
+      "ram_mb": 512,
+      "status": "recommended",
+      "supports_fr_custom_bin": true,
+      "custom_bin_name": "fr-router-glinet-mt3000-squashfs-factory.bin",
+      "openwrt_wiki": "https://openwrt.org/toh/gl.inet/gl-mt3000",
+      "notes": "বেস্ট পারফরম্যান্স: ২৫৬MB Flash ও ৫১২MB RAM, একসাথে ১০০+ কাস্টমার ও WireGuard হাবের জন্য আদর্শ।"
+    },
+    {
+      "id": "cudy-wr3000",
+      "brand": "Cudy",
+      "model": "WR3000 v1",
+      "arch": "mediatek/filogic",
+      "flash_mb": 16,
+      "ram_mb": 256,
+      "status": "compatible",
+      "supports_fr_custom_bin": true,
+      "custom_bin_name": "fr-router-cudy-wr3000-v1-squashfs-factory.bin",
+      "openwrt_wiki": "https://openwrt.org/toh/cudy/wr3000_v1",
+      "notes": "Wi-Fi 6 + ২৫৬MB RAM, হটস্পট ও WireGuard স্পোক রাউটারের জন্য দারুণ।"
+    },
+    {
+      "id": "xiaomi-4a-gigabit",
+      "brand": "Xiaomi",
+      "model": "Mi Router 4A Gigabit Edition (v1/v2)",
+      "arch": "ramips/mt7621",
+      "flash_mb": 16,
+      "ram_mb": 128,
+      "status": "compatible",
+      "supports_fr_custom_bin": false,
+      "custom_bin_name": "",
+      "openwrt_wiki": "https://openwrt.org/toh/xiaomi/mi_router_4a_gigabit_edition",
+      "notes": "সাশ্রয়ী ও জনপ্রিয় মডেল। OpenWrt ফ্ল্যাশ করার পর Admin App-এর One-Click SSH Installer চালান।"
+    },
+    {
+      "id": "tplink-archer-c6-v3",
+      "brand": "TP-Link",
+      "model": "Archer C6 v3.2 (MT7621)",
+      "arch": "ramips/mt7621",
+      "flash_mb": 16,
+      "ram_mb": 128,
+      "status": "compatible",
+      "supports_fr_custom_bin": false,
+      "custom_bin_name": "",
+      "openwrt_wiki": "https://openwrt.org/toh/tp-link/archer_c6_v3",
+      "notes": "১৬MB Flash ও ১২৮MB RAM — openNDS + SQLite + WireGuard সব চলবে। স্টক ওয়েব পেজ থেকে OpenWrt factory.bin দিয়ে ফ্ল্যাশ করুন।"
+    },
+    {
+      "id": "mikrotik-hap-ac2",
+      "brand": "MikroTik",
+      "model": "hAP ac2 (RBD52G-5HacD2HnD)",
+      "arch": "ipq40xx/generic",
+      "flash_mb": 16,
+      "ram_mb": 128,
+      "status": "compatible",
+      "supports_fr_custom_bin": false,
+      "custom_bin_name": "",
+      "openwrt_wiki": "https://openwrt.org/toh/mikrotik/hap_ac2",
+      "notes": "শক্তিশালী কোয়াড-কোর CPU; হাব রাউটার হিসেবেও ভালো।"
+    },
+    {
+      "id": "tplink-wr841n",
+      "brand": "TP-Link",
+      "model": "TL-WR841N (All Versions)",
+      "arch": "ath79/tiny",
+      "flash_mb": 4,
+      "ram_mb": 32,
+      "status": "incompatible",
+      "supports_fr_custom_bin": false,
+      "custom_bin_name": "",
+      "openwrt_wiki": "https://openwrt.org/toh/tp-link/tl-wr841nd",
+      "notes": "সতর্কতা! মাত্র ৪MB Flash ও ৩২MB RAM — এটিতে ফ্ল্যাশ করলে রাউটার Brick বা হ্যাং হয়ে যাবে। ব্যবহার করবেন না।"
+    },
+    {
+      "id": "tplink-archer-c50",
+      "brand": "TP-Link",
+      "model": "Archer C50 (v1-v6)",
+      "arch": "ramips/mt76x8",
+      "flash_mb": 8,
+      "ram_mb": 64,
+      "status": "warning",
+      "supports_fr_custom_bin": false,
+      "custom_bin_name": "",
+      "openwrt_wiki": "https://openwrt.org/toh/tp-link/archer_c50",
+      "notes": "সতর্কতা: ৮MB Flash-এ openNDS + SQLite + WireGuard একসাথে ধরবে না (USB Overlay ছাড়া অনুপযুক্ত)।"
+    }
+  ]
+}

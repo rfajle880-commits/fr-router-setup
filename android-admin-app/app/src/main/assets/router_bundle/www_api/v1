@@ -1,0 +1,3 @@
+#!/bin/sh
+# OpenWrt uhttpd CGI entry point for /api/v1/*
+exec /usr/bin/lua /etc/fr-router/api/api.lua

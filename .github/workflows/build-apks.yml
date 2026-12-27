@@ -1,0 +1,82 @@
+name: Build FR Router Setup APKs
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apks:
+    name: Build User & Admin APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android SDK 35 & Build Tools
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Run OpenWrt Router Backend Tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y lua5.1
+          python3 tests/test_router_api.py
+
+      - name: Sync Router Bundle into Admin App Assets
+        run: sh scripts/sync-router-bundle.sh
+
+      - name: Build FR Router Setup User APK
+        working-directory: android-user-app
+        run: gradle assembleDebug
+
+      - name: Embed User APK into Admin App Assets
+        run: |
+          mkdir -p android-admin-app/app/src/main/assets
+          cp android-user-app/app/build/outputs/apk/debug/app-debug.apk \
+             android-admin-app/app/src/main/assets/FR-Router-Setup-User.apk
+
+      - name: Build FR Router Setup Admin APK
+        working-directory: android-admin-app
+        run: gradle assembleDebug
+
+      - name: Collect Release Artifacts
+        run: |
+          mkdir -p release-apks
+          cp android-user-app/app/build/outputs/apk/debug/app-debug.apk release-apks/FR-Router-Setup-User.apk
+          cp android-admin-app/app/build/outputs/apk/debug/app-debug.apk release-apks/FR-Router-Setup-Admin.apk
+
+      - name: Upload APKs as Workflow Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FR-Router-Setup-APKs
+          path: release-apks/*.apk
+
+      - name: Create GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-apks/FR-Router-Setup-User.apk
+            release-apks/FR-Router-Setup-Admin.apk

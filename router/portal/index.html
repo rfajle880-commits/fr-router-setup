@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FR Router Setup — এফ আর রাউটার সেটআপ</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Brand Header -->
+    <header class="brand-header">
+      <div class="brand-row">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="36" height="36">
+            <rect width="40" height="40" rx="12" fill="rgba(255,255,255,0.18)"/>
+            <path d="M9 17a15 15 0 0 1 22 0" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+            <path d="M13.5 22a9 9 0 0 1 13 0" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+            <circle cx="20" cy="27.5" r="2.6" fill="#fff"/>
+          </svg>
+        </div>
+        <div>
+          <h1 id="brandTitle">FR Router Setup</h1>
+          <p class="subtitle">এফ আর রাউটার সেটআপ • <span id="routerName">হটস্পট জোন</span></p>
+        </div>
+      </div>
+      <div class="device-pill" id="devicePill">MAC: শনাক্ত করা হচ্ছে...</div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="buy" type="button">প্যাকেজ কিনুন</button>
+      <button class="tab" data-tab="voucher" type="button">ভাউচার কোড</button>
+      <button class="tab" data-tab="reconnect" type="button">পুনরায় সংযুক্ত হোন</button>
+    </nav>
+
+    <!-- Active / Pending Live Banner -->
+    <section id="statusSection" class="card status-card hidden"></section>
+
+    <!-- Alert Box -->
+    <div id="alertBox" class="alert hidden" role="alert"></div>
+
+    <!-- Tab 1: Buy Package -->
+    <main id="tab-buy" class="tab-panel active">
+      <div class="notice-banner" id="portalNotice">
+        টাকা পাঠিয়ে আপনার মোবাইল নম্বর ও Transaction ID (TrxID) জমা দিন। অ্যাডমিন OK চাপলেই ইন্টারনেট চালু হবে।
+      </div>
+
+      <h2 class="section-title">১. প্যাকেজ নির্বাচন করুন</h2>
+      <div id="packagesGrid" class="packages-grid">
+        <div class="skeleton">প্যাকেজ লোড হচ্ছে...</div>
+      </div>
+
+      <div id="paymentFormCard" class="card">
+        <h2 class="section-title">২. বিকাশ / নগদ পেমেন্ট</h2>
+
+        <div class="pay-numbers">
+          <div class="pay-box bkash">
+            <div>
+              <span class="pay-label">bKash (বিকাশ)</span>
+              <strong id="bkashNo">01700000000</strong>
+            </div>
+            <button type="button" class="copy-btn" data-copy="bkashNo">Copy</button>
+          </div>
+          <div class="pay-box nagad">
+            <div>
+              <span class="pay-label">Nagad (নগদ)</span>
+              <strong id="nagadNo">01800000000</strong>
+            </div>
+            <button type="button" class="copy-btn" data-copy="nagadNo">Copy</button>
+          </div>
+        </div>
+
+        <form id="paymentForm">
+          <div class="field">
+            <label>পেমেন্ট মাধ্যম</label>
+            <div class="method-toggle">
+              <label class="radio-pill">
+                <input type="radio" name="method" value="bkash" checked />
+                <span>bKash</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="method" value="nagad" />
+                <span>Nagad</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="phoneInput">আপনার মোবাইল নম্বর</label>
+            <input id="phoneInput" type="tel" placeholder="যেমন: 017XXXXXXXX" required />
+          </div>
+
+          <div class="field">
+            <label for="trxInput">Transaction ID (TrxID)</label>
+            <input id="trxInput" type="text" placeholder="যেমন: BKA9X2M4P1" required autocomplete="off" />
+          </div>
+
+          <div class="selected-summary" id="selectedSummary">
+            কোনো প্যাকেজ নির্বাচিত হয়নি
+          </div>
+
+          <button type="submit" class="primary-btn" id="submitPayBtn">পেমেন্ট সাবমিট করুন</button>
+        </form>
+      </div>
+    </main>
+
+    <!-- Tab 2: Voucher Activation -->
+    <section id="tab-voucher" class="tab-panel">
+      <div class="card">
+        <h2 class="section-title">ভাউচার কোড দিয়ে ইন্টারনেট চালু</h2>
+        <p class="muted">দোকান বা এজেন্ট থেকে নেওয়া ভাউচার কোড (যেমন: FR-8A4K92) নিচে লিখুন।</p>
+        <form id="voucherForm">
+          <div class="field">
+            <label for="voucherCode">ভাউচার কোড</label>
+            <input id="voucherCode" type="text" placeholder="FR-XXXXXX" required autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="voucherPhone">মোবাইল নম্বর (ঐচ্ছিক)</label>
+            <input id="voucherPhone" type="tel" placeholder="017XXXXXXXX" />
+          </div>
+          <button type="submit" class="primary-btn">Activate ভাউচার</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Tab 3: MAC Randomization Reconnect -->
+    <section id="tab-reconnect" class="tab-panel">
+      <div class="card">
+        <h2 class="section-title">পুনরায় সংযুক্ত হোন (Reconnect)</h2>
+        <p class="muted">ফোনের MAC অ্যাড্রেস বদলে গেলে বা ডিসকানেক্ট হলে আপনার মোবাইল নম্বর ও Session PIN দিয়ে বাকি মেয়াদ চালু করুন।</p>
+        <form id="reconnectForm">
+          <div class="field">
+            <label for="recPhone">মোবাইল নম্বর</label>
+            <input id="recPhone" type="tel" placeholder="017XXXXXXXX" required />
+          </div>
+          <div class="field">
+            <label for="recToken">Session PIN / Token</label>
+            <input id="recToken" type="text" placeholder="যেমন: FR-1A2B3C4D" required autocomplete="off" />
+          </div>
+          <button type="submit" class="primary-btn">পুনরায় কানেক্ট করুন</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- User App Download Footer -->
+    <footer class="app-footer card">
+      <div>
+        <strong>FR Router Setup User App</strong>
+        <p class="muted">বাকি সময় ও ডাটা দেখতে রাউটার থেকে সরাসরি অ্যাপ ডাউনলোড করুন</p>
+      </div>
+      <a class="download-btn" href="/api/v1/portal/download-app">
+        Download FR Router Setup App (APK)
+      </a>
+      <p class="copyright">Powered by FR Router Setup (এফ আর রাউটার সেটআপ)</p>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
