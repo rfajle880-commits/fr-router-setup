@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-Generate a 1280x720 HD Bengali Guide Video (FR-Router-Setup-Bangla-Guide.mp4)
-Uses Chromium headless (or Playwright) for crisp Noto Sans Bengali rendering
-and edge-tts (bn-BD-NabanitaNeural) with gTTS fallback + ffmpeg.
+Generate a Practical Screen-by-Screen HD Bengali Guide Video (1280x720 MP4)
+Shows realistic FR Router Setup app phone screens with highlighted TAP pointers,
+inputs, and step-by-step bn-BD neural voiceover.
 """
 import asyncio
-import json
 import os
 import shutil
 import subprocess
@@ -17,94 +16,260 @@ OUT_MP4 = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "FR-Router-Se
 
 SCENES = [
     {
-        "id": "01_intro",
-        "step": "পরিচিতি • FR Router Setup",
-        "title": "এফ আর রাউটার সেটআপ — সম্পূর্ণ বাংলা গাইড",
-        "subtitle": "শূন্য মাসিক সার্ভার খরচ • আনলিমিটেড রাউটার ও অ্যাডমিন • OpenWrt অন-রাউটার বিলিং",
-        "narration": "স্বাগতম এফ আর রাউটার সেটআপ সিস্টেমে। কোনো মাসিক সার্ভার খরচ ছাড়াই, সরাসরি OpenWrt রাউটারের ভেতর থেকে আনলিমিটেড ওয়াইফাই হটস্পট ব্যবসা চালানোর সম্পূর্ণ বাংলা গাইড।",
-        "cards": [
-            ("শূন্য ক্লাউড খরচ", "সব ডাটাবেস, API ও পেমেন্ট পেজ সরাসরি রাউটারেই চলে"),
-            ("আনলিমিটেড অ্যাক্সেস", "যত খুশি অ্যাডমিন ফোন, রাউটার, কাস্টমার ও ভাউচার"),
-            ("অটোমেশন ইঞ্জিন", "কোনো কোডিং ছাড়াই ১-ক্লিকে SSH সেটআপ ও স্পিড কন্ট্রোল"),
-            ("বিল্ট-ইন WireGuard", "মোবাইল ডাটা থেকে দূরবর্তী সব রাউটার সরাসরি কন্ট্রোল"),
+        "id": "01_start_rule",
+        "badge": "PART 1 / 8",
+        "title": "অ্যাপ খোলার পর প্রথম কাজ (গুরুত্বপূর্ণ!)",
+        "tip": "সতর্কতা: শুরুতে ওপরের VPN সুইচে চাপবেন না! আগে রাউটারের Wi-Fi-তে কানেক্ট থাকুন।",
+        "narration": "অ্যাপ খোলার পরই ওপরের ভিপিএন সুইচ অন করবেন না। রাউটার যুক্ত না থাকলে সেটি আপনাকে ওয়্যারগার্ড ট্যাবে নিয়ে যাবে। তাই প্রথমে ড্যাশবোর্ড থেকে একটি রাউটার যুক্ত করুন, অথবা নিচের ডেমো প্র্যাকটিস বাটনে চাপুন।",
+        "steps": [
+            ("১", "ওপরের VPN সুইচ শুরুতে OFF রাখুন"),
+            ("২", "নতুন OpenWrt রাউটার হলে 'অটো-সেটআপ' বাটনে চাপুন"),
+            ("৩", "রাউটার ছাড়াই শিখতে চাইলে 'Demo প্র্যাকটিস মোড' চাপুন"),
         ],
-        "accent": "#0f766e",
-        "badge": "START GUIDE",
+        "active_tab": 0,
+        "vpn_on": False,
+        "phone_html": """
+          <div class="p-card">
+            <div class="p-title">স্বাগতম! ১-২-৩ ধাপে শুরু করুন</div>
+            <div class="p-muted">প্রথমে রাউটারের Wi-Fi-তে কানেক্ট থাকুন (VPN OFF)।</div>
+            <div class="p-btn tap-ring" data-tap="1">১. নতুন OpenWrt রাউটার ১-ক্লিক SSH সেটআপ</div>
+            <div class="p-btn-out">২. আগে থেকে সেটআপ করা রাউটার লিংক করুন</div>
+            <div class="p-btn-out">৩. অন্য অ্যাডমিনের QR কোড স্ক্যান করুন</div>
+            <div class="p-btn-tonal tap-ring-blue" data-tap="2">রাউটার ছাড়াই Demo প্র্যাকটিস মোড চালু করুন</div>
+          </div>
+          <div class="warn-float">⬆ শুরুতে উপরের VPN সুইচে চাপবেন না</div>
+        """,
     },
     {
-        "id": "02_ssh_network",
-        "step": "ধাপ ১ • অটো-সেটআপ ও নেটওয়ার্ক",
-        "title": "১-ক্লিকে SSH অটো-সেটআপ ও PPPoE / WiFi",
-        "subtitle": "নতুন OpenWrt রাউটারে কোনো কোডিং ছাড়াই পুরো সিস্টেম ইন্সটল",
-        "narration": "ধাপ এক: নতুন OpenWrt রাউটারের ওয়াইফাইয়ে যুক্ত হয়ে অ্যাডমিন অ্যাপের অটো-সেটআপ ট্যাবে রাউটারের আইপি ও রুট পাসওয়ার্ড দিন। এক ক্লিকেই পোর্টাল, ডাটাবেস ও ওপেন ওয়াইফাই সেটআপ হয়ে যাবে। এরপর নেটওয়ার্ক ট্যাব থেকে PPPoE বা ডাইনামিক আইপি এবং ওয়াইফাই নাম পরিবর্তন করতে পারবেন।",
-        "cards": [
-            ("১. অটো-সেটআপ ট্যাব", "রাউটারের নাম, IP (192.168.1.1) ও Root পাসওয়ার্ড লিখুন"),
-            ("২. অটো SSH প্রোভিশনিং", "openNDS, SQLite, tc, WireGuard ও পোর্টাল অটো ইন্সটল হয়"),
-            ("৩. নেটওয়ার্ক ও PPPoE", "PPPoE ইউজার/পাসওয়ার্ড বা DHCP ও WiFi SSID সেট করুন"),
-            ("৪. ১৫ সেকেন্ড রোলব্যাক", "ভুল সেটিংসে সংযোগ না কাটতে অটো-রোলব্যাক ও LuCI শর্টকাট"),
+        "id": "02_ssh_setup",
+        "badge": "PART 2 / 8",
+        "title": "ধাপ ১: নতুন OpenWrt রাউটার ১-ক্লিক SSH সেটআপ",
+        "tip": "Admin পাসওয়ার্ড অবশ্যই কমপক্ষে ৪ অক্ষরের হতে হবে।",
+        "narration": "ধাপ এক: আপনার ফোনের ওয়াইফাই দিয়ে নতুন OpenWrt রাউটারে কানেক্ট হয়ে নিচের অটো-সেটআপ ট্যাবে যান। রাউটারের নাম, আইপি, রুট পাসওয়ার্ড এবং কমপক্ষে চার অক্ষরের নতুন অ্যাডমিন পাসওয়ার্ড লিখে সেটআপ বাটনে চাপুন।",
+        "steps": [
+            ("১", "নিচের ডানদিকের 'অটো-সেটআপ' ট্যাবে চাপুন"),
+            ("২", "IP (192.168.1.1) ও OpenWrt Root Password লিখুন"),
+            ("৩", "Super Admin Username ও ৪+ অক্ষরের Password দিন"),
+            ("৪", "সবশেষে '১ ক্লিকে অটো-সেটআপ শুরু করুন' বাটনে চাপুন"),
         ],
-        "accent": "#0369a1",
-        "badge": "STEP 1 / 4",
+        "active_tab": 3,
+        "vpn_on": False,
+        "phone_html": """
+          <div class="p-tabs">
+            <span class="p-tab-act">SSH অটো-সেটআপ</span>
+            <span class="p-tab">কম্প্যাটিবিলিটি চেকার</span>
+          </div>
+          <div class="p-card">
+            <div class="p-field"><label>রাউটারের নাম</label><div>FR Router - বাজার জোন</div></div>
+            <div class="p-field"><label>রাউটার IP</label><div>192.168.1.1</div></div>
+            <div class="p-field"><label>OpenWrt Root SSH Password</label><div>••••••••</div></div>
+            <div class="p-field"><label>নতুন Super Admin Username</label><div>admin</div></div>
+            <div class="p-field"><label>নতুন Super Admin Password</label><div>pass1234 (৪+ অক্ষর)</div></div>
+            <div class="p-btn tap-ring" data-tap="TAP">১ ক্লিকে অটো-সেটআপ শুরু করুন</div>
+          </div>
+        """,
     },
     {
-        "id": "03_payment_flow",
-        "step": "ধাপ ২ • ক্যাপটিভ পোর্টাল ও পেমেন্ট",
-        "title": "ওপেন ওয়াইফাই, bKash/Nagad ও OK Approve",
-        "subtitle": "পাসওয়ার্ড ছাড়াই কানেক্ট -> পেমেন্ট সাবমিট -> ১-ক্লিকে ইন্টারনেট চালু",
-        "narration": "ধাপ দুই: কাস্টমার পাসওয়ার্ড ছাড়া ওয়াইফাইয়ে কানেক্ট করলেই অটোমেটিক পেমেন্ট পেজ ওপেন হবে। কাস্টমার প্যাকেজ বেছে নিয়ে বিকাশ বা নগদে টাকা পাঠিয়ে TrxID সাবমিট করবে। আপনার অ্যাডমিন অ্যাপে নোটিফিকেশন এলে OK বাটনে চাপার সাথে সাথেই নির্ধারিত স্পিডে ইন্টারনেট চালু হয়ে যাবে।",
-        "cards": [
-            ("ওপেন ওয়াইফাই কানেক্ট", "পাসওয়ার্ড ছাড়া ওয়াইফাইয়ে চাপলেই অটো পেমেন্ট পেজ খুলবে"),
-            ("bKash / Nagad ও TrxID", "নম্বর কপি করে টাকা পাঠান ও TrxID জমা দিন (ডুপ্লিকেট ব্লক)"),
-            ("অ্যাডমিন OK (Approve)", "অ্যাডমিন OK চাপলেই openNDS ও tc দিয়ে স্পিড চালু হবে"),
-            ("Session PIN রিকানেক্ট", "MAC বদলালে ফোন নম্বর ও PIN দিয়ে আবার কানেক্ট করা যাবে"),
+        "id": "03_dashboard_enter",
+        "badge": "PART 3 / 8",
+        "title": "ধাপ ২: ড্যাশবোর্ডে রাউটার হেলথ দেখা ও প্রবেশ করা",
+        "tip": "রাউটার যুক্ত হলেই ড্যাশবোর্ডে ONLINE ব্যাজ, অ্যাক্টিভ ইউজার ও পেন্ডিং পেমেন্ট দেখাবে।",
+        "narration": "সেটআপ শেষ হলে রাউটারটি অটোমেটিক ড্যাশবোর্ডে সেভ হয়ে যাবে। আপনি চাইলে রিফ্রেশ আইকনে চেপে সব রাউটারের অনলাইন স্ট্যাটাস, সিপিইউ ও ফ্ল্যাশ স্টোরেজ দেখতে পারবেন। এবার কার্ডের প্রবেশ করুন বাটনে চাপুন।",
+        "steps": [
+            ("১", "রাউটারের ONLINE স্ট্যাটাস, ইউজার ও পেন্ডিং সংখ্যা দেখুন"),
+            ("২", "আরও রাউটার যোগ করতে 🔗 আইকন বা Scan QR ব্যবহার করুন"),
+            ("৩", "রাউটার ম্যানেজ করতে কার্ডের 'প্রবেশ করুন' বাটনে চাপুন"),
         ],
-        "accent": "#be185d",
-        "badge": "STEP 2 / 4",
+        "active_tab": 0,
+        "vpn_on": False,
+        "phone_html": """
+          <div class="p-toolbar">
+            <span class="p-chip">+ SSH সেটআপ</span>
+            <span class="p-chip-out">Scan QR</span>
+            <span class="p-icon">🔗</span>
+            <span class="p-icon">↻</span>
+          </div>
+          <div class="p-card p-card-selected">
+            <div class="p-row">
+              <div>
+                <div class="p-title">FR Router - বাজার জোন</div>
+                <div class="p-muted">http://192.168.1.1:8080/api/v1</div>
+              </div>
+              <span class="badge-on">ONLINE</span>
+            </div>
+            <div class="p-stat">অ্যাক্টিভ ইউজার: 12 • পেন্ডিং পেমেন্ট: 2 • CPU: 0.18</div>
+            <div class="p-muted">RAM: 48/128 MB • Flash: 34%</div>
+            <div class="p-row-end">
+              <span class="txt-red">Remove</span>
+              <span class="p-btn-sm tap-ring" data-tap="TAP">প্রবেশ করুন</span>
+            </div>
+          </div>
+        """,
     },
     {
-        "id": "04_vouchers_admins",
-        "step": "ধাপ ৩ • ভাউচার, স্পিড ও আনলিমিটেড অ্যাডমিন",
-        "title": "ভাউচার কোড, ইউজার কন্ট্রোল ও QR শেয়ারিং",
-        "subtitle": "যত খুশি অ্যাডমিন ফোন যুক্ত করুন কোনো থার্ড-পার্টি লিমিট ছাড়াই",
-        "narration": "ধাপ তিন: দোকানে বিক্রির জন্য একসাথে দশ, পঞ্চাশ বা একশটি ভাউচার কোড তৈরি করুন। ইউজার ট্যাব থেকে যেকোনো কাস্টমারের স্পিড, মেয়াদ বা ব্লক নিয়ন্ত্রণ করা যায়। এছাড়া Share QR স্ক্যান করে কোনো লিমিট ছাড়াই একাধিক ফোনে অ্যাডমিন অ্যাক্সেস শেয়ার করতে পারবেন।",
-        "cards": [
-            ("বাল্ক ভাউচার তৈরি", "১০, ৫০ বা ১০০টি ইউনিক কোড (FR-XXXXXX) বানিয়ে শেয়ার করুন"),
-            ("লাইভ ইউজার কন্ট্রোল", "চলতি ইউজারের স্পিড (Mbps), সময় বৃদ্ধি বা ১-ক্লিকে Block"),
-            ("আনলিমিটেড অ্যাডমিন QR", "Share QR স্ক্যান করে ৫০+ ফোনে একই রাউটার কন্ট্রোল করুন"),
-            ("১-ক্লিক কনফিগ ক্লোন", "পুরনো রাউটারের প্যাকেজ ও সেটিংস নতুন রাউটারে কপি করুন"),
+        "id": "04_customer_portal",
+        "badge": "PART 4 / 8",
+        "title": "ধাপ ৩: কাস্টমার ওপেন ওয়াইফাই ও বিকাশ/নগদ পেমেন্ট",
+        "tip": "পাসওয়ার্ড ছাড়া ওয়াইফাইয়ে কানেক্ট করলেই কাস্টমারের ফোনে এই পেজ অটোমেটিক খুলবে।",
+        "narration": "এবার কাস্টমার কীভাবে কানেক্ট করবে দেখুন। পাসওয়ার্ড ছাড়া ওয়াইফাইয়ে চাপলেই এই পেমেন্ট পেজ খুলবে। কাস্টমার প্যাকেজ বেছে নিয়ে বিকাশ বা নগদ নম্বর কপি করে টাকা পাঠাবে, তারপর নিজের মোবাইল নম্বর ও TrxID লিখে সাবমিট বাটনে চাপবে।",
+        "steps": [
+            ("১", "কাস্টমার প্যাকেজ কার্ড (১ দিন / ৭ দিন / ১ মাস) বেছে নেবে"),
+            ("২", "bKash বা Nagad নম্বরের পাশে Copy চেপে টাকা পাঠাবে"),
+            ("৩", "মোবাইল নম্বর ও TrxID লিখে 'পেমেন্ট সাবমিট করুন' চাপবে"),
         ],
-        "accent": "#7c3aed",
-        "badge": "STEP 3 / 4",
+        "active_tab": 1,
+        "vpn_on": False,
+        "is_portal": True,
+        "phone_html": """
+          <div class="portal-head">
+            <div class="p-title" style="color:#fff">FR Router Setup</div>
+            <div style="font-size:11px;color:#e0f2fe">এফ আর রাউটার সেটআপ • বাজার জোন</div>
+          </div>
+          <div class="portal-grid">
+            <div class="pkg sel"><b>৭ দিন সুপার</b><span>৳100 • 10 Mbps</span></div>
+            <div class="pkg"><b>১ মাস প্রো</b><span>৳300 • 20 Mbps</span></div>
+          </div>
+          <div class="p-card">
+            <div class="p-row"><span class="p-muted">bKash: <b>01700000000</b></span><span class="copy-pill">Copy</span></div>
+            <div class="p-field"><label>মোবাইল নম্বর</label><div>01711223344</div></div>
+            <div class="p-field"><label>Transaction ID (TrxID)</label><div>BKA9X2M4P1</div></div>
+            <div class="p-btn tap-ring" data-tap="TAP">পেমেন্ট সাবমিট করুন</div>
+          </div>
+        """,
     },
     {
-        "id": "05_wireguard_vpn",
-        "step": "ধাপ ৪ • বিল্ট-ইন WireGuard রিমোট VPN",
-        "title": "দূর থেকে মোবাইল ডাটায় সব রাউটার নিয়ন্ত্রণ",
-        "subtitle": "নিজস্ব Hub রাউটার (10.8.0.1) + অ্যাপের ভেতরেই ১-ক্লিক VPN টগল",
-        "narration": "ধাপ চার: দূর থেকে মোবাইল ডাটায় সব রাউটার নিয়ন্ত্রণ করতে একটি Real IP রাউটারকে হাব হিসেবে সেটআপ করুন। এরপর সাব-রাউটার ও অ্যাডমিন ফোন অটো-পেয়ার করুন। ড্যাশবোর্ডের VPN সুইচ অন করলেই যেকোনো জায়গা থেকে সব রাউটার পরিচালনা করতে পারবেন।",
-        "cards": [
-            ("১. Hub রাউটার সেটআপ", "Real IP-যুক্ত মূল রাউটারে wg0 (10.8.0.1) ও UDP 51820 চালু করুন"),
-            ("২. সাব-রাউটার অটো-পেয়ার", "বাকি রাউটারগুলো অটো 10.8.0.2, 10.8.0.3 আইপি পাবে"),
-            ("৩. ১-ক্লিক VPN সুইচ", "অ্যাডমিন অ্যাপের টপ বার থেকে VPN ON করলেই রিমোট অ্যাক্সেস"),
-            ("৪. Peer মনিটর ও Revoke", "Handshake/ডাটা দেখুন এবং ১ ক্লিকে যেকোনো Peer বাতিল করুন"),
+        "id": "05_admin_approve",
+        "badge": "PART 5 / 8",
+        "title": "ধাপ ৪: অ্যাডমিন অ্যাপ থেকে ১-ক্লিকে পেমেন্ট Approve (OK)",
+        "tip": "OK (Approve) চাপার কয়েক সেকেন্ডের মধ্যেই কাস্টমারের ইন্টারনেট ও স্পিড লিমিট চালু হবে।",
+        "narration": "কাস্টমার পেমেন্ট সাবমিট করার পর আপনার অ্যাডমিন অ্যাপের কন্ট্রোল ট্যাবের পেমেন্ট সেকশনে রিকোয়েস্ট চলে আসবে। বিকাশ বা নগদ TrxID মিলিয়ে দেখে ওকে বা অ্যাপ্রুভ বাটনে চাপলেই সাথে সাথে কাস্টমারের ইন্টারনেট চালু হয়ে যাবে।",
+        "steps": [
+            ("১", "নিচের 'কন্ট্রোল' ট্যাবে গিয়ে 'পেমেন্ট' সাব-ট্যাবে থাকুন"),
+            ("২", "কাস্টমারের মোবাইল নম্বর ও TrxID (BKA9X2M4P1) মিলিয়ে দেখুন"),
+            ("৩", "'OK (Approve)' বাটনে চাপুন — ইন্টারনেট অটো চালু হবে"),
         ],
-        "accent": "#0f172a",
-        "badge": "STEP 4 / 4",
+        "active_tab": 1,
+        "vpn_on": False,
+        "phone_html": """
+          <div class="ws-head">FR Router - বাজার জোন</div>
+          <div class="p-tabs">
+            <span class="p-tab-act">পেমেন্ট (1)</span>
+            <span class="p-tab">ইউজার</span>
+            <span class="p-tab">ভাউচার</span>
+            <span class="p-tab">নেটওয়ার্ক</span>
+          </div>
+          <div class="p-card">
+            <div class="p-row">
+              <b>BKASH • ৳100</b>
+              <span style="color:#0f766e;font-weight:800">TrxID: BKA9X2M4P1</span>
+            </div>
+            <div class="p-muted">মোবাইল: 01711223344 • ৭ দিন সুপার</div>
+            <div class="p-row" style="margin-top:8px;gap:8px">
+              <span class="p-btn-sm tap-ring" style="flex:1;text-align:center" data-tap="OK">OK (Approve)</span>
+              <span class="p-btn-out" style="flex:1;text-align:center;margin:0">Reject</span>
+            </div>
+          </div>
+        """,
     },
     {
-        "id": "06_outro",
-        "step": "প্রস্তুত • শুরু করুন",
-        "title": "আজই আপনার হটস্পট নেটওয়ার্ক চালু করুন",
-        "subtitle": "অ্যাডমিন অ্যাপ + ইউজার অ্যাপ + ১৬MB+ Flash OpenWrt রাউটার",
-        "narration": "এখনই অ্যাডমিন অ্যাপ ও ইউজার অ্যাপ ডাউনলোড করে আপনার নিজের আনলিমিটেড ওয়াইফাই হটস্পট নেটওয়ার্ক চালু করুন। ধন্যবাদ!",
-        "cards": [
-            ("FR Router Setup - Admin", "রাউটার সেটআপ, পেমেন্ট অ্যাপ্রুভ ও WireGuard VPN কন্ট্রোল"),
-            ("FR Router Setup (User)", "কাস্টমারের লাইভ সময়, ডাটা ব্যালেন্স ও রিনিউ অ্যাপ"),
-            ("নিরাপদ রাউটার চেক", "ইন্সটলের আগে Compatibility Checker দিয়ে ১৬MB+ Flash যাচাই করুন"),
-            ("GitHub থেকে ডাউনলোড", "github.com/rfajle880-commits/fr-router-setup"),
+        "id": "06_voucher_network",
+        "badge": "PART 6 / 8",
+        "title": "ধাপ ৫: ভাউচার, ইউজার স্পিড ও PPPoE/WiFi সেটআপ",
+        "tip": "নেটওয়ার্ক সেটিংসে সমস্যা হলে ১৫ সেকেন্ডের মধ্যে রাউটার নিজেই পূর্বের সেটিংসে ফিরে যাবে।",
+        "narration": "কন্ট্রোল ট্যাবের ভেতর থেকেই সব কাজ করা যায়। ভাউচার ট্যাব থেকে একসাথে দশ বা একশটি কোড বানাতে পারবেন, ইউজার ট্যাব থেকে স্পিড বা ব্লক করা যাবে এবং নেটওয়ার্ক ট্যাব থেকে PPPoE, ওয়াইফাই নাম ও OpenWrt LuCI খুলতে পারবেন।",
+        "steps": [
+            ("১", "ভাউচার: প্যাকেজ সিলেক্ট করে সংখ্যা লিখে কোড তৈরি ও শেয়ার"),
+            ("২", "ইউজার: স্পিড (Mbps), সময় (+1h) বাড়ানো অথবা Block/Unblock"),
+            ("৩", "নেটওয়ার্ক/LuCI: PPPoE/DHCP ও ওপেন WiFi SSID পরিবর্তন"),
         ],
-        "accent": "#0f766e",
-        "badge": "FR ROUTER SETUP",
+        "active_tab": 1,
+        "vpn_on": False,
+        "phone_html": """
+          <div class="ws-head">FR Router - বাজার জোন</div>
+          <div class="p-tabs">
+            <span class="p-tab">পেমেন্ট</span>
+            <span class="p-tab">ইউজার</span>
+            <span class="p-tab">ভাউচার</span>
+            <span class="p-tab-act">নেটওয়ার্ক/LuCI</span>
+          </div>
+          <div class="p-card">
+            <div class="p-row" style="gap:6px;margin-bottom:6px">
+              <span class="p-chip-out">Dynamic IP</span>
+              <span class="p-chip">PPPoE</span>
+            </div>
+            <div class="p-field"><label>PPPoE Username</label><div>fr_isp_01@isp</div></div>
+            <div class="p-field"><label>Open WiFi SSID</label><div>FR Router - বাজার জোন</div></div>
+            <div class="p-btn tap-ring" data-tap="SAVE">Save & Apply (15s Rollback)</div>
+            <div class="p-btn-out">🌐 Open OpenWrt LuCI</div>
+          </div>
+        """,
+    },
+    {
+        "id": "07_admin_qr_clone",
+        "badge": "PART 7 / 8",
+        "title": "ধাপ ৬: আনলিমিটেড অ্যাডমিন QR ও কনফিগ ক্লোন",
+        "tip": "Share QR স্ক্যান করে ২টি, ১০টি বা ৫০+ ফোনে একই রাউটার কন্ট্রোল করা যাবে।",
+        "narration": "অন্য আরেকটি ফোনে অ্যাডমিন অ্যাপ চালাতে চাইলে কন্ট্রোল ট্যাবের অ্যাডমিন ও ক্লোন সেকশনে যান। নতুন অ্যাডমিন তৈরি করে Share QR বাটনে চাপুন এবং অন্য ফোনের ড্যাশবোর্ড থেকে Scan QR দিয়ে স্ক্যান করুন। এছাড়া এখান থেকেই এক ক্লিকে সেটিংস ক্লোন করা যায়।",
+        "steps": [
+            ("১", "'অ্যাডমিন ও ক্লোন' ট্যাবে গিয়ে নতুন Manager তৈরি করুন"),
+            ("২", "'Share QR' বাটনে চাপুন — স্ক্রিনে এনক্রিপ্টেড QR আসবে"),
+            ("৩", "অন্য ফোনে ড্যাশবোর্ডের 'Scan QR' দিয়ে স্ক্যান করলেই অ্যাক্সেস চালু"),
+        ],
+        "active_tab": 1,
+        "vpn_on": False,
+        "phone_html": """
+          <div class="ws-head">FR Router - বাজার জোন</div>
+          <div class="p-tabs">
+            <span class="p-tab">ভাউচার</span>
+            <span class="p-tab">প্যাকেজ</span>
+            <span class="p-tab">নেটওয়ার্ক</span>
+            <span class="p-tab-act">অ্যাডমিন ও ক্লোন</span>
+          </div>
+          <div class="p-card">
+            <div class="p-row" style="gap:6px">
+              <span class="p-btn-sm" style="flex:1;text-align:center">Backup Export</span>
+              <span class="p-btn-out" style="flex:1;text-align:center;margin:0">Clone Here</span>
+            </div>
+          </div>
+          <div class="p-card">
+            <div class="p-row">
+              <div><b>manager2 (manager)</b><div class="p-muted">Token: adm_9f41...</div></div>
+              <span class="p-btn-sm tap-ring" data-tap="QR">Share QR</span>
+            </div>
+          </div>
+        """,
+    },
+    {
+        "id": "08_wireguard_vpn",
+        "badge": "PART 8 / 8",
+        "title": "ধাপ ৭: দূর থেকে মোবাইল ডাটায় WireGuard VPN চালু (সঠিক ক্রম)",
+        "tip": "শুধুমাত্র ১টি মূল রাউটারে Real IP থাকলেই বাকি সব রাউটার ও ফোন যুক্ত হবে!",
+        "narration": "দূর থেকে মোবাইল ডাটায় সব রাউটারে ঢুকতে ওয়্যারগার্ড ট্যাবে আসুন। প্রথমে রিয়েল আইপি থাকা মূল রাউটারটিকে হাব হিসেবে সেটআপ করুন। এরপর সাব-রাউটার এবং পেয়ার নিউ ফোন বাটনে চাপুন। সবশেষে ওপরের ভিপিএন সুইচ অন করলেই রিমোট কন্ট্রোল চালু হবে।",
+        "steps": [
+            ("১", "১ নম্বর কার্ডে Real IP-যুক্ত রাউটার সিলেক্ট করে Setup Hub করুন"),
+            ("২", "২ নম্বরে সাব-রাউটার ও ৩ নম্বরে 'Pair New Phone' চাপুন"),
+            ("৩", "অন্য অ্যাডমিন ফোনে চাইলে সরাসরি '.conf ইমপোর্ট' ব্যবহার করুন"),
+            ("৪", "এবার ওপরের 'VPN' সুইচ ON করলেই মোবাইল ডাটা থেকে সব চলবে!"),
+        ],
+        "active_tab": 2,
+        "vpn_on": True,
+        "phone_html": """
+          <div class="p-card" style="background:#ecfdf5;border-color:#86efac">
+            <div class="p-row">
+              <div><b>Remote VPN (WireGuard)</b><div class="p-muted">Connected • 10.8.0.2/32</div></div>
+              <span class="badge-on">ON</span>
+            </div>
+          </div>
+          <div class="p-card">
+            <div class="p-title">১. মেইন হাব রাউটার (Real IP)</div>
+            <div class="p-field"><label>Hub Public Real IP</label><div>103.10.20.30</div></div>
+            <div class="p-btn-sm tap-ring" style="display:block;text-align:center" data-tap="1">Setup Hub Router (10.8.0.1)</div>
+          </div>
+          <div class="p-card">
+            <div class="p-title">৩. অ্যাডমিন ফোন অটো-পেয়ারিং</div>
+            <div class="p-btn-sm tap-ring-blue" style="display:block;text-align:center" data-tap="2">Pair New Phone / Share .conf</div>
+          </div>
+        """,
     },
 ]
 
@@ -120,157 +285,259 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     height: 720px;
     overflow: hidden;
     font-family: "Noto Sans Bengali", "Noto Sans", system-ui, sans-serif;
-    background: linear-gradient(135deg, #0b1324 0%, #0f172a 55%, #111827 100%);
+    background: linear-gradient(135deg, #0b1324 0%, #0f172a 60%, #172554 100%);
     color: #f8fafc;
     display: flex;
+    padding: 28px 42px;
+    gap: 38px;
+    align-items: center;
+  }
+
+  /* Left Phone Frame */
+  .phone {
+    width: 344px;
+    height: 660px;
+    background: #f1f5f9;
+    border-radius: 36px;
+    border: 8px solid #334155;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    padding: 44px 56px;
+    overflow: hidden;
+    flex-shrink: 0;
+    color: #0f172a;
     position: relative;
   }
-  .glow {
-    position: absolute;
-    top: -140px;
-    right: -120px;
-    width: 520px;
-    height: 520px;
-    border-radius: 50%;
-    background: radial-gradient(circle, __ACCENT__66 0%, transparent 70%);
-    z-index: 0;
-  }
-  .top-bar {
+  .phone-top {
+    background: #0f172a;
+    color: #fff;
+    padding: 14px 14px 12px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    z-index: 1;
   }
-  .brand-chip {
+  .phone-top h4 { font-size: 14px; font-weight: 800; }
+  .phone-top small { font-size: 10px; color: #94a3b8; display: block; }
+  .vpn-pill {
     display: flex;
     align-items: center;
-    gap: 14px;
-    font-size: 22px;
+    gap: 6px;
+    font-size: 10px;
     font-weight: 800;
-    color: #e2e8f0;
   }
-  .logo-box {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    background: __ACCENT__;
+  .sw {
+    width: 34px; height: 18px; border-radius: 99px;
+    background: __SW_BG__;
+    padding: 2px;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 8px 20px __ACCENT__66;
+    justify-content: __SW_JUSTIFY__;
   }
-  .step-badge {
-    background: __ACCENT__;
-    color: #ffffff;
-    font-size: 18px;
-    font-weight: 800;
-    padding: 10px 22px;
-    border-radius: 999px;
-    letter-spacing: 0.04em;
-  }
-  .hero {
-    z-index: 1;
-    margin-top: 10px;
-  }
-  .step-label {
-    color: #38bdf8;
-    font-size: 21px;
-    font-weight: 700;
-    margin-bottom: 10px;
-  }
-  h1 {
-    font-size: 46px;
-    font-weight: 800;
-    line-height: 1.24;
-    color: #ffffff;
-    margin-bottom: 12px;
-  }
-  .subtitle {
-    font-size: 22px;
-    color: #cbd5e1;
-    font-weight: 500;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-    z-index: 1;
-    margin: 18px 0;
-  }
-  .card {
-    background: rgba(255, 255, 255, 0.07);
-    border: 1.5px solid rgba(255, 255, 255, 0.14);
-    border-left: 6px solid __ACCENT__;
-    border-radius: 18px;
-    padding: 22px 24px;
-  }
-  .card h2 {
-    font-size: 24px;
-    font-weight: 800;
-    color: #ffffff;
-    margin-bottom: 8px;
-  }
-  .card p {
-    font-size: 19px;
-    line-height: 1.45;
-    color: #cbd5e1;
-  }
-  .footer {
-    z-index: 1;
+  .sw-knob { width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .sw-tap { outline: 3px solid #f43f5e; outline-offset: 2px; border-radius: 99px; }
+
+  .phone-body {
+    flex: 1;
+    padding: 10px;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
-    padding-top: 14px;
-    font-size: 17px;
-    color: #94a3b8;
-  }
-  .progress-wrap {
-    width: 340px;
-    height: 10px;
-    background: rgba(255, 255, 255, 0.12);
-    border-radius: 999px;
+    flex-direction: column;
+    gap: 8px;
     overflow: hidden;
   }
-  .progress-fill {
-    width: __PCT__%;
-    height: 100%;
-    background: linear-gradient(90deg, #14b8a6, #38bdf8);
+  .phone-nav {
+    background: #ffffff;
+    border-top: 1px solid #cbd5e1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 8px 4px;
+    font-size: 10px;
+    text-align: center;
+    font-weight: 700;
+    color: #64748b;
   }
+  .phone-nav .nav-act {
+    color: #0f766e;
+    background: #ccfbf1;
+    border-radius: 10px;
+    padding: 4px 2px;
+  }
+
+  .p-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .p-card-selected { border: 2px solid #0f766e; }
+  .p-title { font-size: 13px; font-weight: 800; color: #0f172a; }
+  .p-muted { font-size: 11px; color: #64748b; }
+  .p-stat { font-size: 11px; font-weight: 700; color: #0f172a; }
+  .p-btn {
+    background: #0f766e; color: #fff; text-align: center;
+    padding: 9px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 800;
+    position: relative;
+  }
+  .p-btn-sm {
+    background: #0f766e; color: #fff; padding: 6px 12px;
+    border-radius: 8px; font-size: 11px; font-weight: 800;
+    position: relative;
+  }
+  .p-btn-out {
+    background: #fff; color: #0f766e; border: 1px solid #0f766e;
+    text-align: center; padding: 8px; border-radius: 10px; font-size: 11px; font-weight: 700;
+  }
+  .p-btn-tonal {
+    background: #e0f2fe; color: #0369a1; text-align: center;
+    padding: 9px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 800;
+    position: relative;
+  }
+  .p-field {
+    border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 8px; background: #f8fafc;
+  }
+  .p-field label { display: block; font-size: 9.5px; color: #64748b; }
+  .p-field div { font-size: 11.5px; font-weight: 700; color: #0f172a; }
+  .p-tabs {
+    display: flex; gap: 6px; font-size: 10.5px; font-weight: 700;
+    border-bottom: 1px solid #cbd5e1; padding-bottom: 5px;
+  }
+  .p-tab { color: #64748b; padding: 3px 6px; }
+  .p-tab-act { color: #0f766e; border-bottom: 2px solid #0f766e; padding: 3px 6px; }
+  .p-toolbar { display: flex; gap: 5px; align-items: center; }
+  .p-chip { background: #0f766e; color: #fff; padding: 6px 10px; border-radius: 99px; font-size: 10.5px; font-weight: 700; }
+  .p-chip-out { background: #fff; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 99px; font-size: 10.5px; font-weight: 700; }
+  .p-icon { background: #fff; border: 1px solid #cbd5e1; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+  .p-row { display: flex; justify-content: space-between; align-items: center; }
+  .p-row-end { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 4px; }
+  .txt-red { color: #dc2626; font-size: 11px; font-weight: 700; }
+  .badge-on { background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 99px; font-size: 10px; font-weight: 800; }
+  .ws-head { background: #1e293b; color: #fff; padding: 7px 10px; border-radius: 10px; font-size: 12px; font-weight: 800; }
+  .portal-head { background: linear-gradient(135deg, #0f766e, #0369a1); padding: 12px; border-radius: 12px; }
+  .portal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pkg { background: #fff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 8px; font-size: 11px; display: flex; flex-direction: column; }
+  .pkg.sel { border-color: #0f766e; background: #f0fdfa; }
+  .copy-pill { background: #e2e8f0; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; }
+  .warn-float {
+    background: #fef2f2; border: 1.5px solid #ef4444; color: #b91c1c;
+    border-radius: 10px; padding: 8px; font-size: 11px; font-weight: 800; text-align: center;
+  }
+
+  /* Tap Pointer Ring */
+  .tap-ring {
+    box-shadow: 0 0 0 4px #f43f5e, 0 0 18px rgba(244, 63, 94, 0.8);
+  }
+  .tap-ring::after {
+    content: "👆 " attr(data-tap);
+    position: absolute;
+    right: -6px;
+    top: -12px;
+    background: #e11d48;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 99px;
+    border: 2px solid #fff;
+  }
+  .tap-ring-blue {
+    box-shadow: 0 0 0 3px #0284c7;
+  }
+  .tap-ring-blue::after {
+    content: "👆 " attr(data-tap);
+    position: absolute;
+    right: -6px;
+    top: -12px;
+    background: #0284c7;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 99px;
+    border: 2px solid #fff;
+  }
+
+  /* Right Explanation Panel */
+  .right {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .top-pill-row { display: flex; justify-content: space-between; align-items: center; }
+  .brand-tag { color: #38bdf8; font-size: 20px; font-weight: 800; }
+  .part-badge {
+    background: #0f766e; color: #fff; padding: 8px 18px;
+    border-radius: 999px; font-size: 16px; font-weight: 800;
+  }
+  h1 { font-size: 38px; line-height: 1.25; font-weight: 800; color: #fff; }
+  .steps-list { display: flex; flex-direction: column; gap: 12px; }
+  .step-item {
+    display: flex; align-items: center; gap: 16px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 21px;
+    font-weight: 600;
+    line-height: 1.38;
+  }
+  .step-num {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: #14b8a6; color: #0f172a;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 900; flex-shrink: 0;
+  }
+  .tip-box {
+    background: rgba(245, 158, 11, 0.15);
+    border: 1.5px solid #f59e0b;
+    color: #fde68a;
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 19px;
+    font-weight: 700;
+  }
+  .progress-bar {
+    height: 8px; background: rgba(255, 255, 255, 0.14);
+    border-radius: 99px; overflow: hidden; margin-top: 4px;
+  }
+  .progress-fill { height: 100%; width: __PCT__%; background: linear-gradient(90deg, #14b8a6, #38bdf8); }
 </style>
 </head>
 <body>
-  <div class="glow"></div>
-  <div class="top-bar">
-    <div class="brand-chip">
-      <div class="logo-box">
-        <svg viewBox="0 0 40 40" width="28" height="28">
-          <path d="M9 17a15 15 0 0 1 22 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
-          <path d="M13.5 22a9 9 0 0 1 13 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
-          <circle cx="20" cy="28" r="3" fill="#fff"/>
-        </svg>
+  <div class="phone">
+    <div class="phone-top">
+      <div>
+        <h4>FR Router Setup - Admin</h4>
+        <small>এফ আর রাউটার সেটআপ • আনলিমিটেড</small>
       </div>
-      <span>FR Router Setup (এফ আর রাউটার সেটআপ)</span>
+      <div class="vpn-pill __VPN_RING__">
+        <span>__VPN_TXT__</span>
+        <div class="sw"><div class="sw-knob"></div></div>
+      </div>
     </div>
-    <div class="step-badge">__BADGE__</div>
+    <div class="phone-body">
+      __PHONE_HTML__
+    </div>
+    <div class="phone-nav">
+      <div class="__NAV0__">ড্যাশবোর্ড</div>
+      <div class="__NAV1__">কন্ট্রোল</div>
+      <div class="__NAV2__">WireGuard</div>
+      <div class="__NAV3__">অটো-সেটআপ</div>
+    </div>
   </div>
 
-  <div class="hero">
-    <div class="step-label">__STEP__</div>
+  <div class="right">
+    <div class="top-pill-row">
+      <span class="brand-tag">প্র্যাকটিক্যাল ব্যবহারের ভিডিও গাইড</span>
+      <span class="part-badge">__BADGE__</span>
+    </div>
     <h1>__TITLE__</h1>
-    <div class="subtitle">__SUBTITLE__</div>
-  </div>
-
-  <div class="grid">
-    __CARDS__
-  </div>
-
-  <div class="footer">
-    <span>Zero Paid Server • Unlimited Multi-Router & Admin System</span>
-    <div class="progress-wrap"><div class="progress-fill"></div></div>
+    <div class="steps-list">
+      __STEPS_HTML__
+    </div>
+    <div class="tip-box">💡 __TIP__</div>
+    <div class="progress-bar"><div class="progress-fill"></div></div>
   </div>
 </body>
 </html>
@@ -279,33 +546,44 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 def render_html(scene, idx, total):
     pct = int(((idx + 1) / total) * 100)
-    cards_html = "\n".join(
-        f'<div class="card"><h2>{t}</h2><p>{d}</p></div>' for t, d in scene["cards"]
+    steps_html = "\n".join(
+        f'<div class="step-item"><span class="step-num">{n}</span><span>{txt}</span></div>'
+        for n, txt in scene["steps"]
     )
+    vpn_on = scene.get("vpn_on", False)
+    sw_bg = "#10b981" if vpn_on else "#64748b"
+    sw_justify = "flex-end" if vpn_on else "flex-start"
+    vpn_txt = "VPN ON" if vpn_on else "VPN"
+    vpn_ring = "sw-tap" if scene["id"] == "08_wireguard_vpn" else ""
+
+    act = scene.get("active_tab", 0)
     html = (
-        HTML_TEMPLATE.replace("__ACCENT__", scene["accent"])
+        HTML_TEMPLATE.replace("__SW_BG__", sw_bg)
+        .replace("__SW_JUSTIFY__", sw_justify)
+        .replace("__VPN_TXT__", vpn_txt)
+        .replace("__VPN_RING__", vpn_ring)
+        .replace("__PHONE_HTML__", scene["phone_html"])
         .replace("__BADGE__", scene["badge"])
-        .replace("__STEP__", scene["step"])
         .replace("__TITLE__", scene["title"])
-        .replace("__SUBTITLE__", scene["subtitle"])
-        .replace("__CARDS__", cards_html)
+        .replace("__STEPS_HTML__", steps_html)
+        .replace("__TIP__", scene["tip"])
         .replace("__PCT__", str(pct))
     )
+    for i in range(4):
+        html = html.replace(f"__NAV{i}__", "nav-act" if i == act else "")
     return html
 
 
 async def synthesize_tts(text, out_mp3):
-    # Try natural Bangladeshi neural voice via edge-tts first
     try:
         import edge_tts
-        communicate = edge_tts.Communicate(text, voice="bn-BD-NabanitaNeural", rate="+4%")
+        communicate = edge_tts.Communicate(text, voice="bn-BD-NabanitaNeural", rate="+3%")
         await communicate.save(out_mp3)
         if os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 1000:
             return "edge-tts"
     except Exception as e:
         print(f"[WARN] edge-tts failed ({e}), falling back to gTTS...", file=sys.stderr)
 
-    # Fallback to gTTS
     from gtts import gTTS
     tts = gTTS(text=text, lang="bn", slow=False)
     tts.save(out_mp3)
@@ -357,7 +635,6 @@ async def main():
 
                 print(f"[{sid}] engine={engine}, audio={dur:.2f}s, clip={total_dur:.2f}s")
 
-                # Render individual clip with fade-in/fade-out and silence padding at tail
                 subprocess.run(
                     [
                         "ffmpeg", "-y",

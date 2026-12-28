@@ -90,26 +90,40 @@ fun AutoSetupScreen(
                             OutlinedTextField(adminUser, { adminUser = it }, label = { Text("নতুন Super Admin Username") }, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(adminPass, { adminPass = it }, label = { Text("নতুন Super Admin Password") }, modifier = Modifier.fillMaxWidth())
 
+                            var formError by remember { mutableStateOf<String?>(null) }
+                            formError?.let { err ->
+                                Text(err, color = Color(0xFFDC2626), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
                             Button(
-                                enabled = !installing && hostIp.isNotBlank() && adminPass.length >= 4,
+                                enabled = !installing,
                                 onClick = {
-                                    installing = true
-                                    installLogs = listOf("Starting SSH Auto-Installer...")
-                                    scope.launch {
-                                        val res = SshInstaller.installRouter(
-                                            context = context,
-                                            routerName = routerName.trim(),
-                                            hostIp = hostIp.trim(),
-                                            sshPassword = sshPassword,
-                                            adminUsername = adminUser.trim(),
-                                            adminPassword = adminPass
-                                        ) { line ->
-                                            installLogs = installLogs + line
-                                        }
-                                        installing = false
-                                        if (res.ok && res.routerEntry != null) {
-                                            store.upsertRouter(res.routerEntry)
-                                            onRouterInstalled(res.routerEntry)
+                                    when {
+                                        routerName.isBlank() -> formError = "রাউটারের নাম লিখুন"
+                                        hostIp.isBlank() -> formError = "রাউটারের IP (যেমন 192.168.1.1) লিখুন"
+                                        sshPassword.isBlank() -> formError = "OpenWrt Root SSH পাসওয়ার্ড লিখুন (না থাকলে রাউটারে পাসওয়ার্ড সেট করুন)"
+                                        adminUser.isBlank() -> formError = "নতুন Super Admin ইউজারনেম লিখুন"
+                                        adminPass.length < 4 -> formError = "নতুন Super Admin পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের দিন"
+                                        else -> {
+                                            formError = null
+                                            installing = true
+                                            installLogs = listOf("Starting SSH Auto-Installer...")
+                                            scope.launch {
+                                                val res = SshInstaller.installRouter(
+                                                    context = context,
+                                                    routerName = routerName.trim(),
+                                                    hostIp = hostIp.trim(),
+                                                    sshPassword = sshPassword,
+                                                    adminUsername = adminUser.trim(),
+                                                    adminPassword = adminPass
+                                                ) { line ->
+                                                    installLogs = installLogs + line
+                                                }
+                                                installing = false
+                                                if (res.ok && res.routerEntry != null) {
+                                                    store.upsertRouter(res.routerEntry)
+                                                    onRouterInstalled(res.routerEntry)
+                                                }
+                                            }
                                         }
                                     }
                                 },

@@ -33,6 +33,36 @@ class WireGuardManager(private val context: Context) {
         )
     }
 
+    fun parseIniProfile(confText: String): WgAdminProfile? {
+        var priv = ""
+        var addr = ""
+        var hubPub = ""
+        var endpoint = ""
+        for (rawLine in confText.lines()) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("[")) continue
+            val idx = line.indexOf('=')
+            if (idx <= 0) continue
+            val k = line.substring(0, idx).trim().lowercase()
+            val v = line.substring(idx + 1).trim()
+            when (k) {
+                "privatekey" -> priv = v
+                "address" -> addr = v.substringBefore(",").trim()
+                "publickey" -> hubPub = v
+                "endpoint" -> endpoint = v
+            }
+        }
+        if (priv.isBlank() || hubPub.isBlank() || endpoint.isBlank()) return null
+        val kp = runCatching { KeyPair(com.wireguard.crypto.Key.fromBase64(priv)) }.getOrNull() ?: return null
+        return WgAdminProfile(
+            privateKey = priv,
+            publicKey = kp.publicKey.toBase64(),
+            assignedIpCidr = if (addr.isNotBlank()) addr else "10.8.0.2/32",
+            hubPublicKey = hubPub,
+            hubEndpoint = endpoint
+        )
+    }
+
     fun buildClientConfigText(profile: WgAdminProfile): String {
         val addr = if (profile.assignedIpCidr.contains("/")) profile.assignedIpCidr else "${profile.assignedIpCidr}/32"
         return buildString {

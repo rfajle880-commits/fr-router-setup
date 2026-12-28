@@ -29,7 +29,9 @@ fun WireGuardScreen(
     store: SecureStore,
     wgManager: WireGuardManager,
     vpnConnected: Boolean,
-    onToggleVpn: () -> Unit
+    onToggleVpn: () -> Unit,
+    onNavigateTab: (Int) -> Unit = {},
+    onRoutersUpdated: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -44,6 +46,7 @@ fun WireGuardScreen(
     var msgBanner by remember { mutableStateOf<String?>(null) }
     var exportedConf by remember { mutableStateOf<String?>(null) }
     var exportedQr by remember { mutableStateOf<Bitmap?>(null) }
+    var showImportConfDialog by remember { mutableStateOf(false) }
 
     val currentHub = routers.firstOrNull { it.id == selectedHubId }
 
@@ -93,13 +96,33 @@ fun WireGuardScreen(
             }
         }
 
+        // Import .conf Option for 2nd Admin Phone
+        item {
+            OutlinedButton(
+                onClick = { showImportConfDialog = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.VpnKey, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("আগে থেকে থাকা WireGuard .conf পেস্ট / ইমপোর্ট করুন")
+            }
+        }
+
         // Hub Router Auto-Setup
         item {
             Card {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("১. মেইন হাব রাউটার অটো-সেটআপ (Real IP)", fontWeight = FontWeight.Bold)
                     if (routers.isEmpty()) {
-                        Text("আগে ড্যাশবোর্ডে অন্তত ১টি রাউটার যুক্ত করুন।", fontSize = 13.sp)
+                        Text("আগে ড্যাশবোর্ড বা অটো-সেটআপ থেকে অন্তত ১টি রাউটার যুক্ত করুন।", fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onNavigateTab(0) }, modifier = Modifier.weight(1f)) {
+                                Text("ড্যাশবোর্ডে যান", fontSize = 12.sp)
+                            }
+                            OutlinedButton(onClick = { onNavigateTab(3) }, modifier = Modifier.weight(1f)) {
+                                Text("SSH সেটআপ", fontSize = 12.sp)
+                            }
+                        }
                     } else {
                         routers.forEach { r ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -123,7 +146,15 @@ fun WireGuardScreen(
                         )
                         Button(
                             onClick = {
-                                val target = currentHub ?: return@Button
+                                val target = currentHub
+                                if (target == null) {
+                                    msgBanner = "আগে ড্যাশবোর্ড থেকে একটি রাউটার যুক্ত করুন"
+                                    return@Button
+                                }
+                                if (hubEndpointHost.isBlank()) {
+                                    msgBanner = "হাব রাউটারের Public Real IP বা DDNS ডোমেইন লিখুন"
+                                    return@Button
+                                }
                                 scope.launch {
                                     val keys = wgManager.generateKeyPair()
                                     val port = hubPort.toIntOrNull() ?: 51820
@@ -137,6 +168,7 @@ fun WireGuardScreen(
                                                     hubPublicEndpoint = "${hubEndpointHost.trim()}:$port"
                                                 )
                                             )
+                                            onRoutersUpdated()
                                             msgBanner = "হাব রাউটার (${target.name}) wg0 10.8.0.1/24 চালু হয়েছে!"
                                             refreshPeers()
                                         }
@@ -221,9 +253,13 @@ fun WireGuardScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                val hub = currentHub ?: return@Button
+                                val hub = currentHub
+                                if (hub == null) {
+                                    msgBanner = "আগে ড্যাশবোর্ডে রাউটার যুক্ত করে ১ নম্বরে Hub সেটআপ করুন।"
+                                    return@Button
+                                }
                                 if (hub.hubPublicKey.isBlank() || hub.hubPublicEndpoint.isBlank()) {
-                                    msgBanner = "আগে হাব রাউটার সেটআপ করুন"
+                                    msgBanner = "আগে উপরের '১. মেইন হাব রাউটার অটো-সেটআপ' সম্পন্ন করুন।"
                                     return@Button
                                 }
                                 scope.launch {
@@ -359,6 +395,44 @@ fun WireGuardScreen(
             },
             dismissButton = {
                 TextButton(onClick = { exportedConf = null; exportedQr = null }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showImportConfDialog) {
+        var confText by remember { mutableStateOf("") }
+        var confErr by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showImportConfDialog = false },
+            title = { Text("WireGuard .conf ইমপোর্ট করুন") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("অন্য অ্যাডমিন ফোন থেকে পাওয়া [Interface] ও [Peer] টেক্সট এখানে পেস্ট করুন:", fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = confText,
+                        onValueChange = { confText = it; confErr = null },
+                        label = { Text("[Interface] ... [Peer] ...") },
+                        minLines = 5,
+                        maxLines = 8,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    confErr?.let { Text(it, color = Color(0xFFDC2626), fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val parsed = wgManager.parseIniProfile(confText)
+                    if (parsed == null) {
+                        confErr = "সঠিক WireGuard .conf ফরম্যাট নয় (PrivateKey, PublicKey ও Endpoint থাকতে হবে)।"
+                    } else {
+                        store.saveWgAdminProfile(parsed)
+                        showImportConfDialog = false
+                        msgBanner = "WireGuard প্রোফাইল সেভ হয়েছে (${parsed.assignedIpCidr}) — এখন VPN অন করতে পারবেন!"
+                    }
+                }) { Text("Save Profile") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportConfDialog = false }) { Text("Cancel") }
             }
         )
     }

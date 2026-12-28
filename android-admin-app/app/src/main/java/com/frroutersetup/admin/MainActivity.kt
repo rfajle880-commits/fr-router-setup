@@ -169,25 +169,25 @@ fun AdminAppRoot() {
             NavigationBar {
                 NavigationBarItem(
                     selected = currentTab == 0,
-                    onClick = { currentTab = 0 },
+                    onClick = { currentTab = 0; globalMsg = null },
                     icon = { Icon(Icons.Default.Router, contentDescription = null) },
                     label = { Text("ড্যাশবোর্ড") }
                 )
                 NavigationBarItem(
                     selected = currentTab == 1,
-                    onClick = { currentTab = 1 },
+                    onClick = { currentTab = 1; globalMsg = null },
                     icon = { Icon(Icons.Default.Tune, contentDescription = null) },
                     label = { Text("কন্ট্রোল") }
                 )
                 NavigationBarItem(
                     selected = currentTab == 2,
-                    onClick = { currentTab = 2 },
+                    onClick = { currentTab = 2; globalMsg = null },
                     icon = { Icon(Icons.Default.VpnLock, contentDescription = null) },
                     label = { Text("WireGuard") }
                 )
                 NavigationBarItem(
                     selected = currentTab == 3,
-                    onClick = { currentTab = 3 },
+                    onClick = { currentTab = 3; globalMsg = null },
                     icon = { Icon(Icons.Default.Build, contentDescription = null) },
                     label = { Text("অটো-সেটআপ") }
                 )
@@ -253,14 +253,59 @@ fun AdminAppRoot() {
 
                         if (routers.isEmpty()) {
                             item {
-                                Card {
-                                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("কোনো রাউটার যুক্ত নেই", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("স্বাগতম! ১-২-৩ ধাপে শুরু করুন", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                                         Text(
-                                            "নতুন OpenWrt রাউটার ১ ক্লিকে সেটআপ করতে 'SSH সেটআপ' বাটনে চাপুন, অথবা অন্য অ্যাডমিন ফোনের QR স্ক্যান করুন, অথবা লিংক আইকন থেকে ম্যানুয়ালি IP লিংক দিন।",
+                                            "প্রথমে রাউটারের Wi-Fi-তে কানেক্ট থাকুন (শুরুতে VPN OFF রাখুন)। নিচের যেকোনো একটি অপশন বেছে নিন:",
                                             fontSize = 13.sp,
                                             color = Color(0xFF475569)
                                         )
+                                        Button(
+                                            onClick = { currentTab = 3 },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("১. নতুন OpenWrt রাউটার ১-ক্লিক SSH সেটআপ")
+                                        }
+                                        OutlinedButton(
+                                            onClick = { showAddDialog = true },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("২. আগে থেকে সেটআপ করা রাউটার লিংক করুন")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val opts = ScanOptions().apply {
+                                                    setPrompt("অন্য অ্যাডমিন ফোনের Share QR স্ক্যান করুন")
+                                                    setBeepEnabled(true)
+                                                }
+                                                qrScannerLauncher.launch(opts)
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("৩. অন্য অ্যাডমিনের QR কোড স্ক্যান করুন")
+                                        }
+                                        FilledTonalButton(
+                                            onClick = {
+                                                val demo = RouterEntry(
+                                                    id = "demo_router_1",
+                                                    name = "Demo FR Router (প্র্যাকটিস)",
+                                                    baseUrl = "demo://local",
+                                                    apiToken = "adm_demo_token_001",
+                                                    wgIp = "10.8.0.1",
+                                                    isHub = true,
+                                                    hubPublicEndpoint = "demo.frrouter.local:51820",
+                                                    hubPublicKey = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+                                                )
+                                                store.upsertRouter(demo)
+                                                selectedRouterId = demo.id
+                                                refreshRoutersAndHealth()
+                                                globalMsg = "Demo রাউটার যুক্ত হয়েছে — এখন 'প্রবেশ করুন' বা কন্ট্রোল ট্যাবে গিয়ে সব ফিচার প্র্যাকটিস করুন!"
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("রাউটার ছাড়াই Demo প্র্যাকটিস মোড চালু করুন")
+                                        }
                                     }
                                 }
                             }
@@ -352,7 +397,9 @@ fun AdminAppRoot() {
                     store = store,
                     wgManager = wgManager,
                     vpnConnected = vpnConnected,
-                    onToggleVpn = { toggleVpn() }
+                    onToggleVpn = { toggleVpn() },
+                    onNavigateTab = { currentTab = it; globalMsg = null },
+                    onRoutersUpdated = { refreshRoutersAndHealth() }
                 )
 
                 3 -> AutoSetupScreen(
@@ -372,6 +419,8 @@ fun AdminAppRoot() {
         var url by remember { mutableStateOf("http://192.168.1.1:8080/api/v1") }
         var username by remember { mutableStateOf("admin") }
         var password by remember { mutableStateOf("") }
+        var dialogErr by remember { mutableStateOf<String?>(null) }
+        var connecting by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
             title = { Text("রাউটার লিংক যুক্ত করুন") },
@@ -381,30 +430,40 @@ fun AdminAppRoot() {
                     OutlinedTextField(url, { url = it }, label = { Text("API URL (e.g. http://192.168.1.1:8080/api/v1)") }, singleLine = true)
                     OutlinedTextField(username, { username = it }, label = { Text("Admin Username") }, singleLine = true)
                     OutlinedTextField(password, { password = it }, label = { Text("Admin Password") }, singleLine = true)
+                    dialogErr?.let { err ->
+                        Text(err, color = Color(0xFFDC2626), fontSize = 12.sp)
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        AdminApiClient.login(url.trim(), username.trim(), password)
-                            .onSuccess { tok ->
-                                val entry = RouterEntry(
-                                    id = "r_" + System.currentTimeMillis(),
-                                    name = name.trim(),
-                                    baseUrl = url.trim(),
-                                    apiToken = tok
-                                )
-                                store.upsertRouter(entry)
-                                selectedRouterId = entry.id
-                                refreshRoutersAndHealth()
-                                showAddDialog = false
-                                globalMsg = "${entry.name} যুক্ত হয়েছে!"
-                            }
-                            .onFailure {
-                                globalMsg = "লগইন ব্যর্থ: ${it.message}"
-                            }
+                TextButton(
+                    enabled = !connecting,
+                    onClick = {
+                        connecting = true
+                        dialogErr = null
+                        scope.launch {
+                            AdminApiClient.login(url.trim(), username.trim(), password)
+                                .onSuccess { tok ->
+                                    val entry = RouterEntry(
+                                        id = "r_" + System.currentTimeMillis(),
+                                        name = name.trim(),
+                                        baseUrl = url.trim(),
+                                        apiToken = tok
+                                    )
+                                    store.upsertRouter(entry)
+                                    selectedRouterId = entry.id
+                                    refreshRoutersAndHealth()
+                                    connecting = false
+                                    showAddDialog = false
+                                    globalMsg = "${entry.name} যুক্ত হয়েছে!"
+                                }
+                                .onFailure {
+                                    connecting = false
+                                    dialogErr = "লগইন ব্যর্থ: ${it.message} (রাউটার Wi-Fi-তে যুক্ত আছেন কি না যাচাই করুন)"
+                                }
+                        }
                     }
-                }) { Text("Connect & Save") }
+                ) { Text(if (connecting) "Connecting..." else "Connect & Save") }
             },
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel") } }
         )

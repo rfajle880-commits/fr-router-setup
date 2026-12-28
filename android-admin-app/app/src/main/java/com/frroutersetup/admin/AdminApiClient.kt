@@ -79,12 +79,188 @@ data class WgLivePeer(
 
 object AdminApiClient {
 
+    private val demoRequests = mutableListOf(
+        JSONObject()
+            .put("id", 101)
+            .put("phone", "01711223344")
+            .put("mac_address", "aa:bb:cc:dd:ee:11")
+            .put("package_name", "৭ দিন সুপার (10 Mbps)")
+            .put("price_bdt", 100)
+            .put("method", "bkash")
+            .put("trx_id", "BKA9X2M4P1")
+            .put("status", "pending")
+            .put("created_at", "2026-12-28 10:30:00")
+    )
+    private val demoUsers = mutableListOf(
+        JSONObject()
+            .put("id", 1)
+            .put("phone", "01819001122")
+            .put("mac_address", "11:22:33:44:55:01")
+            .put("session_token", "FR-DEMO88")
+            .put("package_name", "১ মাস প্রো (20 Mbps)")
+            .put("speed_down_kbps", 20480)
+            .put("speed_up_kbps", 8192)
+            .put("data_limit_mb", 0)
+            .put("data_used_mb", 640)
+            .put("status", "active")
+            .put("remaining_seconds", 864000L)
+    )
+    private val demoPackages = mutableListOf(
+        JSONObject().put("id", 1).put("name", "১ দিন আনলিমিটেড (5 Mbps)").put("duration_minutes", 1440).put("speed_down_kbps", 5120).put("speed_up_kbps", 2048).put("data_limit_mb", 0).put("price_bdt", 20),
+        JSONObject().put("id", 2).put("name", "৭ দিন সুপার (10 Mbps)").put("duration_minutes", 10080).put("speed_down_kbps", 10240).put("speed_up_kbps", 4096).put("data_limit_mb", 15360).put("price_bdt", 100)
+    )
+    private val demoAdmins = mutableListOf(
+        JSONObject().put("id", 1).put("username", "admin").put("role", "super_admin").put("api_token", "adm_demo_token_001")
+    )
+    private val demoWgPeers = mutableListOf<JSONObject>()
+
+    private fun handleDemoCall(method: String, pathWithQuery: String, body: JSONObject?): Pair<Int, JSONObject> {
+        val path = pathWithQuery.substringBefore("?")
+        return when {
+            method == "GET" && path == "/admin/health" -> 200 to JSONObject()
+                .put("ok", true)
+                .put("router_name", "Demo FR Router (প্র্যাকটিস)")
+                .put("cpu_load", "0.18")
+                .put("ram_free_kb", 82000)
+                .put("ram_total_kb", 131072)
+                .put("flash_used_pct", 34)
+                .put("flash_warning", false)
+                .put("active_users", demoUsers.count { it.optString("status") == "active" })
+                .put("pending_requests", demoRequests.count { it.optString("status") == "pending" })
+                .put("wg_role", "hub")
+                .put("wg_ip", "10.8.0.1/24")
+
+            method == "GET" && path == "/admin/requests" -> 200 to JSONObject()
+                .put("ok", true)
+                .put("requests", JSONArray(demoRequests.filter { it.optString("status") == "pending" }))
+
+            method == "POST" && path.matches(Regex("^/admin/requests/\\d+/approve$")) -> {
+                val id = path.split("/")[3].toIntOrNull()
+                val req = demoRequests.firstOrNull { it.optInt("id") == id }
+                req?.put("status", "approved")
+                if (req != null) {
+                    demoUsers.add(
+                        0,
+                        JSONObject()
+                            .put("id", demoUsers.size + 10)
+                            .put("phone", req.optString("phone"))
+                            .put("mac_address", req.optString("mac_address"))
+                            .put("session_token", "FR-OK" + (100..999).random())
+                            .put("package_name", req.optString("package_name"))
+                            .put("speed_down_kbps", 10240)
+                            .put("speed_up_kbps", 4096)
+                            .put("data_limit_mb", 15360)
+                            .put("data_used_mb", 0)
+                            .put("status", "active")
+                            .put("remaining_seconds", 604800L)
+                    )
+                }
+                200 to JSONObject().put("ok", true).put("message", "Demo: পেমেন্ট Approve হয়েছে এবং ইন্টারনেট চালু!")
+            }
+
+            method == "POST" && path.matches(Regex("^/admin/requests/\\d+/reject$")) -> {
+                val id = path.split("/")[3].toIntOrNull()
+                demoRequests.firstOrNull { it.optInt("id") == id }?.put("status", "rejected")
+                200 to JSONObject().put("ok", true).put("message", "Demo: রিকোয়েস্ট বাতিল হয়েছে")
+            }
+
+            method == "GET" && path == "/admin/users" -> 200 to JSONObject()
+                .put("ok", true).put("users", JSONArray(demoUsers))
+
+            method == "POST" && path.matches(Regex("^/admin/users/\\d+/control$")) -> {
+                val id = path.split("/")[3].toIntOrNull()
+                val u = demoUsers.firstOrNull { it.optInt("id") == id }
+                if (u != null && body != null) {
+                    when (body.optString("action")) {
+                        "block" -> u.put("status", "blocked")
+                        "unblock" -> u.put("status", "active")
+                        else -> {
+                            if (body.has("speed_down_kbps")) u.put("speed_down_kbps", body.optInt("speed_down_kbps"))
+                            u.put("remaining_seconds", u.optLong("remaining_seconds") + body.optInt("add_minutes", 0) * 60L)
+                        }
+                    }
+                }
+                200 to JSONObject().put("ok", true)
+            }
+
+            method == "GET" && path == "/admin/packages" -> 200 to JSONObject()
+                .put("ok", true).put("packages", JSONArray(demoPackages))
+
+            method == "POST" && path == "/admin/packages" -> {
+                if (body != null) {
+                    demoPackages.add(JSONObject(body.toString()).put("id", demoPackages.size + 1))
+                }
+                201 to JSONObject().put("ok", true)
+            }
+
+            method == "POST" && path == "/admin/vouchers/generate" -> {
+                val cnt = (body?.optInt("count", 10) ?: 10).coerceIn(1, 50)
+                val codes = JSONArray()
+                repeat(cnt) { codes.put("FR-" + (100000..999999).random()) }
+                201 to JSONObject().put("ok", true).put("codes", codes)
+            }
+
+            method == "GET" && path == "/admin/admins" -> 200 to JSONObject()
+                .put("ok", true).put("admins", JSONArray(demoAdmins))
+
+            method == "POST" && path == "/admin/admins" -> {
+                val uname = body?.optString("username", "mgr") ?: "mgr"
+                val role = body?.optString("role", "manager") ?: "manager"
+                val tok = "adm_demo_" + (1000..9999).random()
+                demoAdmins.add(JSONObject().put("id", demoAdmins.size + 1).put("username", uname).put("role", role).put("api_token", tok))
+                201 to JSONObject().put("ok", true).put("username", uname).put("role", role).put("api_token", tok)
+            }
+
+            method == "GET" && path == "/admin/config/export" -> 200 to JSONObject()
+                .put("ok", true).put("brand", "FR Router Setup").put("packages", JSONArray(demoPackages))
+
+            method == "POST" && path == "/admin/config/import" -> 200 to JSONObject()
+                .put("ok", true).put("message", "Demo: সেটিংস সফলভাবে ক্লোন হয়েছে!")
+
+            method == "POST" && path == "/admin/settings/billing" -> 200 to JSONObject()
+                .put("ok", true).put("message", "Demo: বিলিং সেটিংস সেভ হয়েছে")
+
+            method == "POST" && path == "/admin/settings/network" -> 200 to JSONObject()
+                .put("ok", true).put("message", "Demo: নেটওয়ার্ক ও WiFi সেটিংস প্রয়োগ হয়েছে!")
+
+            method == "POST" && path == "/admin/wireguard/hub" -> 200 to JSONObject().put("ok", true)
+            method == "POST" && path == "/admin/wireguard/spoke" -> 200 to JSONObject().put("ok", true)
+            method == "POST" && path == "/admin/wireguard/peer" -> {
+                if (body != null) {
+                    demoWgPeers.add(
+                        JSONObject()
+                            .put("public_key", body.optString("public_key"))
+                            .put("endpoint", "103.10.20.30:51820")
+                            .put("allowed_ips", body.optString("allowed_ip"))
+                            .put("latest_handshake", System.currentTimeMillis() / 1000)
+                            .put("online", true)
+                            .put("rx_bytes", 245760L)
+                            .put("tx_bytes", 512000L)
+                    )
+                }
+                200 to JSONObject().put("ok", true)
+            }
+            method == "POST" && path == "/admin/wireguard/peer/revoke" -> {
+                val pk = body?.optString("public_key")
+                demoWgPeers.removeAll { it.optString("public_key") == pk }
+                200 to JSONObject().put("ok", true)
+            }
+            method == "GET" && path == "/admin/wireguard/status" -> 200 to JSONObject()
+                .put("ok", true).put("peers", JSONArray(demoWgPeers))
+
+            else -> 200 to JSONObject().put("ok", true)
+        }
+    }
+
     private suspend fun call(
         router: RouterEntry,
         method: String,
         path: String,
         body: JSONObject? = null
     ): Pair<Int, JSONObject> = withContext(Dispatchers.IO) {
+        if (router.baseUrl.startsWith("demo://")) {
+            return@withContext handleDemoCall(method, path, body)
+        }
         val url = router.baseUrl.trimEnd('/') + path
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
