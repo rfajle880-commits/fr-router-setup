@@ -325,57 +325,57 @@ def get_duration(media_path):
     return float(r.stdout.decode().strip())
 
 
-def screenshot_html(html_path, png_path):
-    from playwright.sync_api import sync_playwright
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 720})
-        page.goto("file://" + html_path)
-        page.wait_for_timeout(150)
-        page.screenshot(path=png_path)
-        browser.close()
+async def screenshot_html(page, html_path, png_path):
+    await page.goto("file://" + html_path)
+    await page.wait_for_timeout(150)
+    await page.screenshot(path=png_path)
 
 
 async def main():
+    from playwright.async_api import async_playwright
     tmpdir = tempfile.mkdtemp(prefix="fr_video_")
     try:
         clips = []
         total = len(SCENES)
-        for idx, scene in enumerate(SCENES):
-            sid = scene["id"]
-            html_path = os.path.join(tmpdir, f"{sid}.html")
-            png_path = os.path.join(tmpdir, f"{sid}.png")
-            mp3_path = os.path.join(tmpdir, f"{sid}.mp3")
-            clip_path = os.path.join(tmpdir, f"{sid}.mp4")
+        async with async_playwright() as p:
+            browser = await p.chromium.launch()
+            page = await browser.new_page(viewport={"width": 1280, "height": 720})
+            for idx, scene in enumerate(SCENES):
+                sid = scene["id"]
+                html_path = os.path.join(tmpdir, f"{sid}.html")
+                png_path = os.path.join(tmpdir, f"{sid}.png")
+                mp3_path = os.path.join(tmpdir, f"{sid}.mp3")
+                clip_path = os.path.join(tmpdir, f"{sid}.mp4")
 
-            with open(html_path, "w", encoding="utf-8") as f:
-                f.write(render_html(scene, idx, total))
+                with open(html_path, "w", encoding="utf-8") as f:
+                    f.write(render_html(scene, idx, total))
 
-            screenshot_html(html_path, png_path)
-            engine = await synthesize_tts(scene["narration"], mp3_path)
-            dur = get_duration(mp3_path)
-            total_dur = dur + 0.7
+                await screenshot_html(page, html_path, png_path)
+                engine = await synthesize_tts(scene["narration"], mp3_path)
+                dur = get_duration(mp3_path)
+                total_dur = dur + 0.7
 
-            print(f"[{sid}] engine={engine}, audio={dur:.2f}s, clip={total_dur:.2f}s")
+                print(f"[{sid}] engine={engine}, audio={dur:.2f}s, clip={total_dur:.2f}s")
 
-            # Render individual clip with fade-in/fade-out and silence padding at tail
-            subprocess.run(
-                [
-                    "ffmpeg", "-y",
-                    "-loop", "1", "-t", f"{total_dur:.2f}", "-i", png_path,
-                    "-i", mp3_path,
-                    "-vf", f"scale=1280:720,fade=t=in:st=0:d=0.35,fade=t=out:st={total_dur-0.35:.2f}:d=0.35,format=yuv420p",
-                    "-af", "apad",
-                    "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-r", "30",
-                    "-c:a", "aac", "-b:a", "128k", "-ar", "44100",
-                    "-t", f"{total_dur:.2f}",
-                    clip_path,
-                ],
-                check=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            clips.append(clip_path)
+                # Render individual clip with fade-in/fade-out and silence padding at tail
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y",
+                        "-loop", "1", "-t", f"{total_dur:.2f}", "-i", png_path,
+                        "-i", mp3_path,
+                        "-vf", f"scale=1280:720,fade=t=in:st=0:d=0.35,fade=t=out:st={total_dur-0.35:.2f}:d=0.35,format=yuv420p",
+                        "-af", "apad",
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-r", "30",
+                        "-c:a", "aac", "-b:a", "128k", "-ar", "44100",
+                        "-t", f"{total_dur:.2f}",
+                        clip_path,
+                    ],
+                    check=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+                clips.append(clip_path)
+            await browser.close()
 
         concat_txt = os.path.join(tmpdir, "concat.txt")
         with open(concat_txt, "w") as f:
