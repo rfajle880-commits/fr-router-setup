@@ -1,0 +1,45 @@
+name: Build Bangla Guide Video
+
+on:
+  push:
+    paths:
+      - 'scripts/generate_guide_video.py'
+      - '.github/workflows/build-guide-video.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-video:
+    name: Generate FR Router Setup Bangla Guide Video (MP4)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install ffmpeg, Bengali Noto Fonts & Python TTS/Playwright
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra
+          pip install --upgrade pip
+          pip install edge-tts gTTS playwright
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Generate HD Bengali Guide Video
+        run: |
+          mkdir -p release-video
+          python3 scripts/generate_guide_video.py release-video/FR-Router-Setup-Bangla-Guide.mp4
+
+      - name: Upload Video Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FR-Router-Setup-Bangla-Guide
+          path: release-video/FR-Router-Setup-Bangla-Guide.mp4
