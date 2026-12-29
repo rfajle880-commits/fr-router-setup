@@ -162,4 +162,17 @@ class SecureStore(context: Context) {
     }
 
     fun getLastBackupJson(): String? = prefs.getString("last_backup_json", null)
+
+    fun isDemoMode(): Boolean = prefs.getBoolean("demo_mode_enabled", false)
+
+    fun setDemoMode(enabled: Boolean) {
+        prefs.edit().putBoolean("demo_mode_enabled", enabled).apply()
+    }
+
+    fun getMonthlyBaseBill(routerId: String): Int =
+        prefs.getInt("monthly_bill_$routerId", 500).coerceAtLeast(1)
+
+    fun setMonthlyBaseBill(routerId: String, amount: Int) {
+        prefs.edit().putInt("monthly_bill_$routerId", amount.coerceAtLeast(1)).apply()
+    }
 }

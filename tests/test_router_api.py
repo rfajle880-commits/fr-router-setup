@@ -282,6 +282,24 @@ def test_full_api_flow():
         assert code == 200 and wg_st["wg_role"] == "hub" and wg_st["wg_hub_endpoint"] == "hub.example.com:51820"
         print("[PASS] WireGuard Hub / Peer / Status API endpoints")
 
+        # 12. Package Add & Delete
+        code, ap = call_api(env, "POST", "/admin/packages", {
+            "name": "Temp Test Pack",
+            "duration_minutes": 2880,
+            "speed_down_kbps": 5120,
+            "speed_up_kbps": 2048,
+            "data_limit_mb": 0,
+            "price_bdt": 33
+        }, token=tok)
+        assert code == 201
+        code, pk_list = call_api(env, "GET", "/admin/packages", token=tok)
+        temp_pkg = [p for p in pk_list["packages"] if p["name"] == "Temp Test Pack"][0]
+        code, dp = call_api(env, "DELETE", f"/admin/packages/{temp_pkg['id']}", token=tok)
+        assert code == 200
+        code, pk_list2 = call_api(env, "GET", "/admin/packages", token=tok)
+        assert all(p["id"] != temp_pkg["id"] for p in pk_list2["packages"])
+        print("[PASS] Package Add & Delete API endpoints")
+
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 

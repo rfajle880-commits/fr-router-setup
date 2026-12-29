@@ -71,15 +71,33 @@ fun UserAppScreen() {
     var loading by remember { mutableStateOf(false) }
     var showUrlDialog by remember { mutableStateOf(false) }
 
+    var demoSwitchEnabled by remember { mutableStateOf(prefs.getBoolean("demo_mode_enabled", false)) }
     var isDemoMode by remember { mutableStateOf(false) }
 
     fun refreshAll() {
         scope.launch {
+            if (demoSwitchEnabled && ApiClient.ENABLE_DEMO_MODE) {
+                isDemoMode = true
+                val demo = ApiClient.demoPortalInfo()
+                portalInfo = demo
+                if (selectedPkgId == 0 && demo.packages.isNotEmpty()) {
+                    selectedPkgId = demo.packages.first().id
+                }
+                val st = ApiClient.demoGetStatus()
+                userStatus = st
+                countdownSec = st.remainingSeconds
+                feedbackMsg = null
+                loading = false
+                return@launch
+            }
+
             loading = true
+            isDemoMode = false
             val infoRes = ApiClient.getPortalInfo(baseUrl)
             infoRes.onSuccess { info ->
                 isDemoMode = false
                 portalInfo = info
+                feedbackMsg = null
                 if (selectedPkgId == 0 && info.packages.isNotEmpty()) {
                     selectedPkgId = info.packages.first().id
                 }
@@ -93,23 +111,22 @@ fun UserAppScreen() {
                     }
                 }
             }.onFailure {
-                if (ApiClient.ENABLE_DEMO_MODE) {
-                    isDemoMode = true
-                    val demo = ApiClient.demoPortalInfo()
-                    portalInfo = demo
-                    if (selectedPkgId == 0 && demo.packages.isNotEmpty()) {
-                        selectedPkgId = demo.packages.first().id
-                    }
-                    val st = ApiClient.demoGetStatus()
-                    userStatus = st
-                    countdownSec = st.remainingSeconds
-                    feedbackMsg = null
-                } else {
-                    feedbackMsg = Pair(false, it.message ?: "রাউটারের সাথে সংযোগ হচ্ছে না")
-                }
+                portalInfo = null
+                userStatus = null
+                feedbackMsg = Pair(
+                    false,
+                    "রাউটারের সাথে সংযোগ হচ্ছে না (${it.message ?: "Offline"})। প্র্যাকটিস করতে চাইলে ওপরের 'Demo' সুইচ ON করুন।"
+                )
             }
             loading = false
         }
+    }
+
+    fun toggleDemoMode(enabled: Boolean) {
+        demoSwitchEnabled = enabled
+        prefs.edit().putBoolean("demo_mode_enabled", enabled).apply()
+        selectedPkgId = 0
+        refreshAll()
     }
 
     LaunchedEffect(baseUrl) { refreshAll() }
@@ -177,12 +194,25 @@ fun UserAppScreen() {
                         )
                     }
                 }
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ApiClient.ENABLE_DEMO_MODE) {
+                        Text(
+                            "Demo",
+                            color = if (demoSwitchEnabled) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.8f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Switch(
+                            checked = demoSwitchEnabled,
+                            onCheckedChange = { toggleDemoMode(it) }
+                        )
+                    }
                     IconButton(onClick = { refreshAll() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Color.White)
                     }
                     IconButton(onClick = { showUrlDialog = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Router URL", tint = Color.White)
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
                     }
                 }
             }
@@ -212,10 +242,10 @@ fun UserAppScreen() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text("Demo / প্র্যাকটিস মোড চালু", fontWeight = FontWeight.Bold, color = Color(0xFF92400E), fontSize = 13.sp)
-                                Text("রাউটার কানেক্ট নেই — ৫টি প্যাকেজ ও পেমেন্ট ফ্লো প্র্যাকটিস করতে পারবেন।", fontSize = 11.sp, color = Color(0xFF78350F))
+                                Text("ডেমো / প্র্যাকটিস মোড চালু", fontWeight = FontWeight.Bold, color = Color(0xFF92400E), fontSize = 13.sp)
+                                Text("৫টি প্যাকেজ ও পেমেন্ট ফ্লো টেস্ট চলছে। রিয়েল মোডে ফিরতে Demo OFF করুন।", fontSize = 11.sp, color = Color(0xFF78350F))
                             }
-                            TextButton(onClick = { refreshAll() }) { Text("Retry") }
+                            TextButton(onClick = { toggleDemoMode(false) }) { Text("OFF") }
                         }
                     }
                 }
@@ -512,14 +542,32 @@ fun UserAppScreen() {
         var tempUrl by remember { mutableStateOf(baseUrl) }
         AlertDialog(
             onDismissRequest = { showUrlDialog = false },
-            title = { Text("রাউটার API ঠিকানা") },
+            title = { Text("সেটিংস ও রাউটার ঠিকানা") },
             text = {
-                OutlinedTextField(
-                    value = tempUrl,
-                    onValueChange = { tempUrl = it },
-                    label = { Text("Router API URL") },
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (ApiClient.ENABLE_DEMO_MODE) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("ডেমো / প্র্যাকটিস মোড", fontWeight = FontWeight.Bold)
+                                Text("অন করলে রাউটার ছাড়াই ৫টি প্যাকেজ ও পেমেন্ট টেস্ট করা যাবে (ডিফল্ট OFF)", fontSize = 11.sp, color = Color(0xFF64748B))
+                            }
+                            Switch(
+                                checked = demoSwitchEnabled,
+                                onCheckedChange = { toggleDemoMode(it) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = tempUrl,
+                        onValueChange = { tempUrl = it },
+                        label = { Text("Router API URL") },
+                        singleLine = true
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = {

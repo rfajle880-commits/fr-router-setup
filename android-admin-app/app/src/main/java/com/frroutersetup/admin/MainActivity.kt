@@ -62,6 +62,8 @@ fun AdminAppRoot() {
     var vpnConnected by remember { mutableStateOf(wgManager.isTunnelUp()) }
     var globalMsg by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var demoMode by remember { mutableStateOf(store.isDemoMode()) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
 
     fun refreshRoutersAndHealth() {
         routers = store.getRouters()
@@ -73,7 +75,39 @@ fun AdminAppRoot() {
         }
     }
 
-    LaunchedEffect(Unit) { refreshRoutersAndHealth() }
+    fun toggleDemoMode(enabled: Boolean) {
+        demoMode = enabled
+        store.setDemoMode(enabled)
+        if (enabled) {
+            val demo = RouterEntry(
+                id = "demo_router_1",
+                name = "Demo FR Router (প্র্যাকটিস)",
+                baseUrl = "demo://local",
+                apiToken = "adm_demo_token_001",
+                wgIp = "10.8.0.1",
+                isHub = true,
+                hubPublicEndpoint = "demo.frrouter.local:51820",
+                hubPublicKey = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+            )
+            store.upsertRouter(demo)
+            selectedRouterId = demo.id
+            refreshRoutersAndHealth()
+            globalMsg = "ডেমো / প্র্যাকটিস মোড ON হয়েছে!"
+        } else {
+            store.deleteRouter("demo_router_1")
+            val rem = store.getRouters()
+            selectedRouterId = rem.firstOrNull()?.id
+            refreshRoutersAndHealth()
+            globalMsg = "ডেমো / প্র্যাকটিস মোড OFF করা হয়েছে — রিয়েল মোড সক্রিয়!"
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!demoMode && routers.any { it.id == "demo_router_1" }) {
+            store.deleteRouter("demo_router_1")
+        }
+        refreshRoutersAndHealth()
+    }
 
     fun connectVpnNow() {
         val profile = store.getWgAdminProfile()
@@ -149,7 +183,7 @@ fun AdminAppRoot() {
                     }
                 },
                 actions = {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
                         Text(
                             if (vpnConnected) "VPN ON" else "VPN",
                             color = if (vpnConnected) Color(0xFF34D399) else Color(0xFFCBD5E1),
@@ -161,6 +195,9 @@ fun AdminAppRoot() {
                             checked = vpnConnected,
                             onCheckedChange = { toggleVpn() }
                         )
+                        IconButton(onClick = { showSettingsDialog = true }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
+                        }
                     }
                 }
             )
@@ -251,6 +288,37 @@ fun AdminAppRoot() {
                             }
                         }
 
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (demoMode) Color(0xFFFFFBEB) else Color.White
+                                ),
+                                border = BorderStroke(1.dp, if (demoMode) Color(0xFFFDE68A) else Color(0xFFE2E8F0)),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("ডেমো / প্র্যাকটিস মোড", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text(
+                                            if (demoMode) "ON — রাউটার ছাড়াই প্র্যাকটিস চলছে" else "OFF — রিয়েল রাউটার মোড সক্রিয়",
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF64748B)
+                                        )
+                                    }
+                                    Switch(
+                                        checked = demoMode,
+                                        onCheckedChange = { toggleDemoMode(it) }
+                                    )
+                                }
+                            }
+                        }
+
                         if (routers.isEmpty()) {
                             item {
                                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -284,29 +352,6 @@ fun AdminAppRoot() {
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Text("৩. অন্য অ্যাডমিনের QR কোড স্ক্যান করুন")
-                                        }
-                                        if (AdminApiClient.ENABLE_DEMO_MODE) {
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    val demo = RouterEntry(
-                                                        id = "demo_router_1",
-                                                        name = "Demo FR Router (প্র্যাকটিস)",
-                                                        baseUrl = "demo://local",
-                                                        apiToken = "adm_demo_token_001",
-                                                        wgIp = "10.8.0.1",
-                                                        isHub = true,
-                                                        hubPublicEndpoint = "demo.frrouter.local:51820",
-                                                        hubPublicKey = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
-                                                    )
-                                                    store.upsertRouter(demo)
-                                                    selectedRouterId = demo.id
-                                                    refreshRoutersAndHealth()
-                                                    globalMsg = "Demo রাউটার যুক্ত হয়েছে — এখন 'প্রবেশ করুন' বা কন্ট্রোল ট্যাবে গিয়ে সব ফিচার প্র্যাকটিস করুন!"
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text("রাউটার ছাড়াই Demo প্র্যাকটিস মোড চালু করুন")
-                                            }
                                         }
                                     }
                                 }
@@ -468,6 +513,36 @@ fun AdminAppRoot() {
                 ) { Text(if (connecting) "Connecting..." else "Connect & Save") }
             },
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showSettingsDialog = false },
+            title = { Text("সেটিংস") },
+            text = {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("ডেমো / প্র্যাকটিস মোড", fontWeight = FontWeight.Bold)
+                        Text(
+                            "অন করলে রাউটার ছাড়াই সব ফিচার টেস্ট করা যাবে (ডিফল্ট OFF)",
+                            fontSize = 12.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                    Switch(
+                        checked = demoMode,
+                        onCheckedChange = { toggleDemoMode(it) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettingsDialog = false }) { Text("OK") }
+            }
         )
     }
 }

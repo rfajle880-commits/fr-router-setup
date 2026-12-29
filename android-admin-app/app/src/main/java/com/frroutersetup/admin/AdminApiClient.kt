@@ -208,6 +208,12 @@ object AdminApiClient {
                 200 to JSONObject().put("ok", true)
             }
 
+            method == "DELETE" && path.matches(Regex("^/admin/packages/\\d+$")) -> {
+                val id = path.split("/").lastOrNull()?.toIntOrNull()
+                demoPackages.removeAll { it.optInt("id") == id }
+                200 to JSONObject().put("ok", true).put("message", "Demo: প্যাকেজ মুছে ফেলা হয়েছে")
+            }
+
             method == "POST" && path == "/admin/vouchers/generate" -> {
                 val cnt = (body?.optInt("count", 10) ?: 10).coerceIn(1, 50)
                 val codes = JSONArray()
@@ -463,6 +469,11 @@ object AdminApiClient {
             .put("is_active", 1)
         val (code, j) = call(router, "PUT", "/admin/packages/$packageId", body)
         if (code !in 200..299) error(j.optString("error", "Update package failed"))
+    }
+
+    suspend fun deletePackage(router: RouterEntry, packageId: Int): Result<Unit> = runCatching {
+        val (code, j) = call(router, "DELETE", "/admin/packages/$packageId")
+        if (code !in 200..299) error(j.optString("error", "Delete package failed"))
     }
 
     suspend fun generateVouchers(router: RouterEntry, packageId: Int, count: Int): Result<List<String>> = runCatching {

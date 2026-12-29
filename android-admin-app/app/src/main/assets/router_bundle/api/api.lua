@@ -1304,7 +1304,7 @@ elseif route:sub(1, 7) == "/admin/" then
     -- GET /admin/packages
     elseif method == "GET" and route == "/admin/packages" then
         local rows = sql_query(
-            "SELECT id, hex(name), duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active FROM packages ORDER BY price_bdt ASC, id ASC;",
+            "SELECT id, hex(name), duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active FROM packages WHERE is_active=1 ORDER BY duration_minutes ASC, price_bdt ASC, id ASC;",
             {
                 { name = "id", type = "int" },
                 { name = "name", type = "hex" },
@@ -1341,10 +1341,28 @@ elseif route:sub(1, 7) == "/admin/" then
         ]], sql_str(name), sql_int(b.duration_minutes, 1440), sql_int(b.speed_down_kbps, 5120), sql_int(b.speed_up_kbps, 2048), sql_int(b.data_limit_mb, 0), sql_int(b.price_bdt, 20), sql_int(b.is_active, 1), pid))
         send_json(200, { ok = true })
 
+    -- DELETE /admin/packages/{id}
+    elseif method == "DELETE" and route:match("^/admin/packages/(%d+)$") then
+        local pid = tonumber(route:match("^/admin/packages/(%d+)$"))
+        local refs = sql_query(string.format([[
+            SELECT (
+                (SELECT COUNT(*) FROM users WHERE package_id=%d) +
+                (SELECT COUNT(*) FROM payment_requests WHERE package_id=%d) +
+                (SELECT COUNT(*) FROM vouchers WHERE package_id=%d)
+            );
+        ]], pid, pid, pid), { { name = "cnt", type = "int" } })
+        local cnt = refs and refs[1] and refs[1].cnt or 0
+        if cnt > 0 then
+            sql_exec("UPDATE packages SET is_active=0 WHERE id=" .. pid .. ";")
+        else
+            sql_exec("DELETE FROM packages WHERE id=" .. pid .. ";")
+        end
+        send_json(200, { ok = true, message = "প্যাকেজ মুছে ফেলা হয়েছে" })
+
     -- GET /admin/config/export (Automation 2: Backup & Clone)
     elseif method == "GET" and route == "/admin/config/export" then
         local pkgs = sql_query(
-            "SELECT hex(name), duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active FROM packages ORDER BY id ASC;",
+            "SELECT hex(name), duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active FROM packages WHERE is_active=1 ORDER BY id ASC;",
             {
                 { name = "name", type = "hex" },
                 { name = "duration_minutes", type = "int" },

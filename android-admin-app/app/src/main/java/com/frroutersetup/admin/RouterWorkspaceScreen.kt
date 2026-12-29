@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
@@ -193,14 +194,19 @@ fun RouterWorkspaceScreen(
                 }
             }
 
-            2 -> { // Bulk Voucher Generator (1, 7, 15, 30 days with auto-calculated prices & editable overrides)
-                var monthlyBillText by remember { mutableStateOf("500") }
-                val monthlyBill = monthlyBillText.toIntOrNull() ?: 500
+            2 -> { // Bulk Voucher Generator (1, 7, 15, 30 days synced with router & monthly base bill)
+                var monthlyBillText by remember(router.id, subTab) {
+                    mutableStateOf(store.getMonthlyBaseBill(router.id).toString())
+                }
+                val monthlyBill = monthlyBillText.toIntOrNull() ?: store.getMonthlyBaseBill(router.id)
                 val voucherDayPresets = listOf(1, 7, 15, 30)
 
                 var selectedDays by remember { mutableIntStateOf(1) }
                 var vDaysText by remember { mutableStateOf("1") }
-                var vPriceText by remember { mutableStateOf(calcAutoPrice(500, 1).toString()) }
+                var vPriceText by remember(router.id, packages) {
+                    val existing1 = packages.firstOrNull { it.durationMinutes == 1440 }
+                    mutableStateOf((existing1?.priceBdt ?: calcAutoPrice(monthlyBill, 1)).toString())
+                }
                 var countText by remember { mutableStateOf("10") }
 
                 LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -214,7 +220,8 @@ fun RouterWorkspaceScreen(
                                         monthlyBillText = txt
                                         val bill = txt.toIntOrNull()
                                         val d = vDaysText.toIntOrNull()
-                                        if (bill != null && d != null) {
+                                        if (bill != null && bill > 0 && d != null) {
+                                            store.setMonthlyBaseBill(router.id, bill)
                                             vPriceText = calcAutoPrice(bill, d).toString()
                                         }
                                     },
@@ -226,7 +233,7 @@ fun RouterWorkspaceScreen(
                                 Text("প্যাকেজ নির্বাচন করুন (১, ৭, ১৫ ও ৩০ দিন):", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 voucherDayPresets.forEach { days ->
                                     val existing = packages.firstOrNull { it.durationMinutes == days * 1440 }
-                                    val autoPrice = calcAutoPrice(monthlyBill, days)
+                                    val displayPrice = existing?.priceBdt ?: calcAutoPrice(monthlyBill, days)
                                     val selected = selectedDays == days
                                     Card(
                                         modifier = Modifier
@@ -234,7 +241,7 @@ fun RouterWorkspaceScreen(
                                             .clickable {
                                                 selectedDays = days
                                                 vDaysText = days.toString()
-                                                vPriceText = autoPrice.toString()
+                                                vPriceText = displayPrice.toString()
                                             },
                                         border = BorderStroke(
                                             if (selected) 2.dp else 1.dp,
@@ -257,17 +264,17 @@ fun RouterWorkspaceScreen(
                                                     onClick = {
                                                         selectedDays = days
                                                         vDaysText = days.toString()
-                                                        vPriceText = autoPrice.toString()
+                                                        vPriceText = displayPrice.toString()
                                                     }
                                                 )
                                                 Column {
                                                     Text("$days দিন প্যাক", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                                     if (existing != null) {
-                                                        Text("${existing.name} (রাউটারে: ৳${existing.priceBdt})", fontSize = 11.sp, color = Color(0xFF64748B))
+                                                        Text(existing.name, fontSize = 11.sp, color = Color(0xFF64748B))
                                                     }
                                                 }
                                             }
-                                            Text("৳$autoPrice", fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F766E), fontSize = 15.sp)
+                                            Text("৳$displayPrice", fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F766E), fontSize = 15.sp)
                                         }
                                     }
                                 }
@@ -372,16 +379,22 @@ fun RouterWorkspaceScreen(
                 }
             }
 
-            3 -> { // Packages & Billing (Days + Monthly Base Bill Auto-Pricing)
+            3 -> { // Packages & Billing (Bulk Monthly Recalc + Package List w/ Delete + Add Form)
                 var rName by remember(router.id) { mutableStateOf(router.name) }
                 var bkash by remember { mutableStateOf("01700000000") }
                 var nagad by remember { mutableStateOf("01800000000") }
-                var monthlyBillText by remember { mutableStateOf("500") }
+                var monthlyBillText by remember(router.id) {
+                    mutableStateOf(store.getMonthlyBaseBill(router.id).toString())
+                }
                 var pkgName by remember { mutableStateOf("১ দিন প্যাক") }
                 var pkgDays by remember { mutableStateOf("1") }
                 var pkgMbps by remember { mutableStateOf("10") }
                 var pkgDataMb by remember { mutableStateOf("0") }
-                var pkgPrice by remember { mutableStateOf(calcAutoPrice(500, 1).toString()) }
+                var pkgPrice by remember {
+                    mutableStateOf(calcAutoPrice(store.getMonthlyBaseBill(router.id), 1).toString())
+                }
+                var pkgToDelete by remember { mutableStateOf<PkgItem?>(null) }
+                var updatingAll by remember { mutableStateOf(false) }
 
                 LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
@@ -404,10 +417,12 @@ fun RouterWorkspaceScreen(
                             }
                         }
                     }
+
+                    // Monthly Base Bill Bulk Price Updater
                     item {
-                        Card {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA))) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("প্যাকেজ তৈরি (মাসিক বিল অনুযায়ী অটো দাম)", fontWeight = FontWeight.Bold)
+                                Text("মাসিক বিল অনুযায়ী সব প্যাকেজের দাম পরিবর্তন", fontWeight = FontWeight.Bold)
                                 OutlinedTextField(
                                     value = monthlyBillText,
                                     onValueChange = { txt ->
@@ -422,7 +437,80 @@ fun RouterWorkspaceScreen(
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                Button(
+                                    enabled = !updatingAll,
+                                    onClick = {
+                                        val newBill = monthlyBillText.toIntOrNull()
+                                        if (newBill == null || newBill <= 0) {
+                                            statusBanner = "সঠিক মাসিক মূল বিল লিখুন (যেমন 500 বা 1000)"
+                                            return@Button
+                                        }
+                                        updatingAll = true
+                                        store.setMonthlyBaseBill(router.id, newBill)
+                                        scope.launch {
+                                            var updatedCount = 0
+                                            for (p in packages) {
+                                                val days = (p.durationMinutes / 1440).coerceAtLeast(1)
+                                                val newPrice = calcAutoPrice(newBill, days)
+                                                val res = AdminApiClient.updatePackage(
+                                                    router, p.id, p.name, p.durationMinutes,
+                                                    p.speedDownKbps, p.speedUpKbps, p.dataLimitMb, newPrice
+                                                )
+                                                if (res.isSuccess) updatedCount++
+                                            }
+                                            pkgDays.toIntOrNull()?.let { d ->
+                                                pkgPrice = calcAutoPrice(newBill, d).toString()
+                                            }
+                                            loadWorkspaceData()
+                                            updatingAll = false
+                                            statusBanner = "মাসিক বিল ৳$newBill অনুযায়ী ${updatedCount}টি প্যাকেজের দাম আপডেট হয়েছে!"
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (updatingAll) "আপডেট হচ্ছে..." else "সব প্যাকেজের দাম আপডেট করুন")
+                                }
+                            }
+                        }
+                    }
 
+                    // Existing Packages List with Delete Button
+                    item {
+                        Text("বর্তমান সব প্যাকেজের তালিকা (${packages.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                    if (packages.isEmpty()) {
+                        item {
+                            Text("কোনো প্যাকেজ নেই। নিচের ফর্ম থেকে নতুন প্যাকেজ যোগ করুন।", fontSize = 13.sp, color = Color(0xFF64748B))
+                        }
+                    }
+                    items(packages, key = { it.id }) { p ->
+                        val d = (p.durationMinutes / 1440).coerceAtLeast(1)
+                        Card {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.name, fontWeight = FontWeight.Bold)
+                                    Text("$d দিন (${p.durationMinutes} মি) • ${p.speedDownKbps / 1024} Mbps", fontSize = 12.sp, color = Color(0xFF64748B))
+                                }
+                                Text("৳${p.priceBdt}", fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F766E), fontSize = 16.sp)
+                                Spacer(Modifier.width(6.dp))
+                                IconButton(onClick = { pkgToDelete = p }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete Package", tint = Color(0xFFDC2626))
+                                }
+                            }
+                        }
+                    }
+
+                    // Add New Package Form (below the list)
+                    item {
+                        Card {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("নতুন প্যাকেজ অ্যাড করুন", fontWeight = FontWeight.Bold)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf(1, 3, 7, 15, 30).forEach { d ->
                                         val bill = monthlyBillText.toIntOrNull() ?: 500
@@ -488,25 +576,31 @@ fun RouterWorkspaceScreen(
                             }
                         }
                     }
+                }
 
-                    items(packages, key = { it.id }) { p ->
-                        val d = (p.durationMinutes / 1440).coerceAtLeast(1)
-                        Card {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(p.name, fontWeight = FontWeight.Bold)
-                                    Text("$d দিন (${p.durationMinutes} মি) • ${p.speedDownKbps / 1024} Mbps", fontSize = 12.sp, color = Color(0xFF64748B))
+                pkgToDelete?.let { target ->
+                    AlertDialog(
+                        onDismissRequest = { pkgToDelete = null },
+                        title = { Text("প্যাকেজ মুছবেন?") },
+                        text = { Text("আপনি কি '${target.name}' (৳${target.priceBdt}) প্যাকেজটি মুছে ফেলতে চান?") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val del = target
+                                pkgToDelete = null
+                                scope.launch {
+                                    AdminApiClient.deletePackage(router, del.id)
+                                        .onSuccess {
+                                            statusBanner = "'${del.name}' মুছে ফেলা হয়েছে"
+                                            loadWorkspaceData()
+                                        }
+                                        .onFailure { statusBanner = it.message }
                                 }
-                                Text("৳${p.priceBdt}", fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F766E), fontSize = 16.sp)
-                            }
+                            }) { Text("Delete", color = Color(0xFFDC2626)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pkgToDelete = null }) { Text("Cancel") }
                         }
-                    }
+                    )
                 }
             }
 
