@@ -285,26 +285,28 @@ fun AdminAppRoot() {
                                         ) {
                                             Text("৩. অন্য অ্যাডমিনের QR কোড স্ক্যান করুন")
                                         }
-                                        FilledTonalButton(
-                                            onClick = {
-                                                val demo = RouterEntry(
-                                                    id = "demo_router_1",
-                                                    name = "Demo FR Router (প্র্যাকটিস)",
-                                                    baseUrl = "demo://local",
-                                                    apiToken = "adm_demo_token_001",
-                                                    wgIp = "10.8.0.1",
-                                                    isHub = true,
-                                                    hubPublicEndpoint = "demo.frrouter.local:51820",
-                                                    hubPublicKey = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
-                                                )
-                                                store.upsertRouter(demo)
-                                                selectedRouterId = demo.id
-                                                refreshRoutersAndHealth()
-                                                globalMsg = "Demo রাউটার যুক্ত হয়েছে — এখন 'প্রবেশ করুন' বা কন্ট্রোল ট্যাবে গিয়ে সব ফিচার প্র্যাকটিস করুন!"
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text("রাউটার ছাড়াই Demo প্র্যাকটিস মোড চালু করুন")
+                                        if (AdminApiClient.ENABLE_DEMO_MODE) {
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    val demo = RouterEntry(
+                                                        id = "demo_router_1",
+                                                        name = "Demo FR Router (প্র্যাকটিস)",
+                                                        baseUrl = "demo://local",
+                                                        apiToken = "adm_demo_token_001",
+                                                        wgIp = "10.8.0.1",
+                                                        isHub = true,
+                                                        hubPublicEndpoint = "demo.frrouter.local:51820",
+                                                        hubPublicKey = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+                                                    )
+                                                    store.upsertRouter(demo)
+                                                    selectedRouterId = demo.id
+                                                    refreshRoutersAndHealth()
+                                                    globalMsg = "Demo রাউটার যুক্ত হয়েছে — এখন 'প্রবেশ করুন' বা কন্ট্রোল ট্যাবে গিয়ে সব ফিচার প্র্যাকটিস করুন!"
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("রাউটার ছাড়াই Demo প্র্যাকটিস মোড চালু করুন")
+                                            }
                                         }
                                     }
                                 }

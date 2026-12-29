@@ -3,7 +3,9 @@ package com.frroutersetup.admin
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +25,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private fun calcAutoPrice(monthlyBill: Int, days: Int): Int {
+    if (monthlyBill <= 0 || days <= 0) return 0
+    return ((monthlyBill.toDouble() / 30.0) * days).roundToInt().coerceAtLeast(1)
+}
 
 @Composable
 fun RouterWorkspaceScreen(
@@ -185,20 +193,109 @@ fun RouterWorkspaceScreen(
                 }
             }
 
-            2 -> { // Bulk Voucher Generator
-                var selectedPkg by remember(packages) { mutableIntStateOf(packages.firstOrNull()?.id ?: 1) }
+            2 -> { // Bulk Voucher Generator (1, 7, 15, 30 days with auto-calculated prices & editable overrides)
+                var monthlyBillText by remember { mutableStateOf("500") }
+                val monthlyBill = monthlyBillText.toIntOrNull() ?: 500
+                val voucherDayPresets = listOf(1, 7, 15, 30)
+
+                var selectedDays by remember { mutableIntStateOf(1) }
+                var vDaysText by remember { mutableStateOf("1") }
+                var vPriceText by remember { mutableStateOf(calcAutoPrice(500, 1).toString()) }
                 var countText by remember { mutableStateOf("10") }
+
                 LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         Card {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("বাল্ক ভাউচার অটো-জেনারেটর", fontWeight = FontWeight.Bold)
-                                packages.forEach { p ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(selected = selectedPkg == p.id, onClick = { selectedPkg = p.id })
-                                        Text("${p.name} (৳${p.priceBdt})", fontSize = 13.sp)
+                                OutlinedTextField(
+                                    value = monthlyBillText,
+                                    onValueChange = { txt ->
+                                        monthlyBillText = txt
+                                        val bill = txt.toIntOrNull()
+                                        val d = vDaysText.toIntOrNull()
+                                        if (bill != null && d != null) {
+                                            vPriceText = calcAutoPrice(bill, d).toString()
+                                        }
+                                    },
+                                    label = { Text("মাসিক মূল বিল (৩০ দিনের দাম ৳)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                Text("প্যাকেজ নির্বাচন করুন (১, ৭, ১৫ ও ৩০ দিন):", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                voucherDayPresets.forEach { days ->
+                                    val existing = packages.firstOrNull { it.durationMinutes == days * 1440 }
+                                    val autoPrice = calcAutoPrice(monthlyBill, days)
+                                    val selected = selectedDays == days
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                selectedDays = days
+                                                vDaysText = days.toString()
+                                                vPriceText = autoPrice.toString()
+                                            },
+                                        border = BorderStroke(
+                                            if (selected) 2.dp else 1.dp,
+                                            if (selected) Color(0xFF0F766E) else Color(0xFFE2E8F0)
+                                        ),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (selected) Color(0xFFF0FDFA) else Color.White
+                                        )
+                                    ) {
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                RadioButton(
+                                                    selected = selected,
+                                                    onClick = {
+                                                        selectedDays = days
+                                                        vDaysText = days.toString()
+                                                        vPriceText = autoPrice.toString()
+                                                    }
+                                                )
+                                                Column {
+                                                    Text("$days দিন প্যাক", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                    if (existing != null) {
+                                                        Text("${existing.name} (রাউটারে: ৳${existing.priceBdt})", fontSize = 11.sp, color = Color(0xFF64748B))
+                                                    }
+                                                }
+                                            }
+                                            Text("৳$autoPrice", fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F766E), fontSize = 15.sp)
+                                        }
                                     }
                                 }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = vDaysText,
+                                        onValueChange = { txt ->
+                                            vDaysText = txt
+                                            val d = txt.toIntOrNull()
+                                            if (d != null && d > 0) {
+                                                selectedDays = d
+                                                vPriceText = calcAutoPrice(monthlyBill, d).toString()
+                                            }
+                                        },
+                                        label = { Text("মেয়াদ (দিন)") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = vPriceText,
+                                        onValueChange = { vPriceText = it },
+                                        label = { Text("দাম (৳) [অটো/ম্যানুয়াল]") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
                                 OutlinedTextField(
                                     value = countText,
                                     onValueChange = { countText = it },
@@ -208,11 +305,39 @@ fun RouterWorkspaceScreen(
                                 )
                                 Button(
                                     onClick = {
+                                        val days = (vDaysText.toIntOrNull() ?: 1).coerceAtLeast(1)
+                                        val price = (vPriceText.toIntOrNull() ?: calcAutoPrice(monthlyBill, days)).coerceAtLeast(1)
+                                        val mins = days * 1440
+                                        val cnt = countText.toIntOrNull() ?: 10
                                         scope.launch {
-                                            AdminApiClient.generateVouchers(router, selectedPkg, countText.toIntOrNull() ?: 10)
+                                            val match = packages.firstOrNull { it.durationMinutes == mins }
+                                            var targetPkgId = match?.id
+                                            if (match == null) {
+                                                val addRes = AdminApiClient.addPackage(
+                                                    router, "$days দিন ভাউচার প্যাক", mins, 10240, 4096, 0, price
+                                                )
+                                                if (addRes.isFailure) {
+                                                    statusBanner = addRes.exceptionOrNull()?.message
+                                                    return@launch
+                                                }
+                                                val fresh = AdminApiClient.getPackages(router).getOrNull().orEmpty()
+                                                packages = fresh
+                                                targetPkgId = fresh.lastOrNull { it.durationMinutes == mins }?.id ?: fresh.lastOrNull()?.id
+                                            } else if (match.priceBdt != price) {
+                                                AdminApiClient.updatePackage(
+                                                    router, match.id, match.name, mins,
+                                                    match.speedDownKbps, match.speedUpKbps, match.dataLimitMb, price
+                                                )
+                                                packages = AdminApiClient.getPackages(router).getOrNull().orEmpty()
+                                            }
+                                            if (targetPkgId == null) {
+                                                statusBanner = "প্যাকেজ পাওয়া যায়নি"
+                                                return@launch
+                                            }
+                                            AdminApiClient.generateVouchers(router, targetPkgId, cnt)
                                                 .onSuccess {
                                                     generatedVouchers = it
-                                                    statusBanner = "${it.size}টি ভাউচার তৈরি হয়েছে!"
+                                                    statusBanner = "$days দিন (৳$price) মেয়াদের ${it.size}টি ভাউচার তৈরি হয়েছে!"
                                                 }
                                                 .onFailure { statusBanner = it.message }
                                         }
@@ -247,15 +372,16 @@ fun RouterWorkspaceScreen(
                 }
             }
 
-            3 -> { // Packages & Billing
+            3 -> { // Packages & Billing (Days + Monthly Base Bill Auto-Pricing)
                 var rName by remember(router.id) { mutableStateOf(router.name) }
                 var bkash by remember { mutableStateOf("01700000000") }
                 var nagad by remember { mutableStateOf("01800000000") }
-                var pkgName by remember { mutableStateOf("") }
-                var pkgMin by remember { mutableStateOf("1440") }
+                var monthlyBillText by remember { mutableStateOf("500") }
+                var pkgName by remember { mutableStateOf("১ দিন প্যাক") }
+                var pkgDays by remember { mutableStateOf("1") }
                 var pkgMbps by remember { mutableStateOf("10") }
                 var pkgDataMb by remember { mutableStateOf("0") }
-                var pkgPrice by remember { mutableStateOf("50") }
+                var pkgPrice by remember { mutableStateOf(calcAutoPrice(500, 1).toString()) }
 
                 LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
@@ -281,32 +407,103 @@ fun RouterWorkspaceScreen(
                     item {
                         Card {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("নতুন প্যাকেজ যোগ করুন", fontWeight = FontWeight.Bold)
+                                Text("প্যাকেজ তৈরি (মাসিক বিল অনুযায়ী অটো দাম)", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(
+                                    value = monthlyBillText,
+                                    onValueChange = { txt ->
+                                        monthlyBillText = txt
+                                        val bill = txt.toIntOrNull()
+                                        val d = pkgDays.toIntOrNull()
+                                        if (bill != null && d != null) {
+                                            pkgPrice = calcAutoPrice(bill, d).toString()
+                                        }
+                                    },
+                                    label = { Text("মাসিক মূল বিল (৩০ দিনের দাম ৳)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(1, 3, 7, 15, 30).forEach { d ->
+                                        val bill = monthlyBillText.toIntOrNull() ?: 500
+                                        FilterChip(
+                                            selected = pkgDays.toIntOrNull() == d,
+                                            onClick = {
+                                                pkgDays = d.toString()
+                                                pkgName = "$d দিন প্যাক"
+                                                pkgPrice = calcAutoPrice(bill, d).toString()
+                                            },
+                                            label = { Text("${d}দিন") }
+                                        )
+                                    }
+                                }
+
                                 OutlinedTextField(pkgName, { pkgName = it }, label = { Text("প্যাকেজের নাম") }, modifier = Modifier.fillMaxWidth())
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(pkgMin, { pkgMin = it }, label = { Text("মেয়াদ (মিনিট)") }, modifier = Modifier.weight(1f))
-                                    OutlinedTextField(pkgMbps, { pkgMbps = it }, label = { Text("স্পিড (Mbps)") }, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(
+                                        value = pkgDays,
+                                        onValueChange = { txt ->
+                                            pkgDays = txt
+                                            val d = txt.toIntOrNull()
+                                            val bill = monthlyBillText.toIntOrNull()
+                                            if (d != null && bill != null && d > 0) {
+                                                pkgPrice = calcAutoPrice(bill, d).toString()
+                                            }
+                                        },
+                                        label = { Text("মেয়াদ (দিন)") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(pkgMbps, { pkgMbps = it }, label = { Text("স্পিড (Mbps)") }, singleLine = true, modifier = Modifier.weight(1f))
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(pkgDataMb, { pkgDataMb = it }, label = { Text("ডাটা MB (0=Unl)") }, modifier = Modifier.weight(1f))
-                                    OutlinedTextField(pkgPrice, { pkgPrice = it }, label = { Text("দাম (৳)") }, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(pkgDataMb, { pkgDataMb = it }, label = { Text("ডাটা MB (0=Unl)") }, singleLine = true, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(pkgPrice, { pkgPrice = it }, label = { Text("দাম (৳) [অটো]") }, singleLine = true, modifier = Modifier.weight(1f))
                                 }
+                                val daysVal = (pkgDays.toIntOrNull() ?: 1).coerceAtLeast(1)
+                                Text(
+                                    "হিসাব: $daysVal দিন = ${daysVal * 1440} মিনিট • সূত্র: round((${monthlyBillText.toIntOrNull() ?: 500} / 30) × $daysVal) = ৳${calcAutoPrice(monthlyBillText.toIntOrNull() ?: 500, daysVal)}",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF0F766E)
+                                )
                                 Button(
                                     onClick = {
                                         val down = (pkgMbps.toIntOrNull() ?: 5) * 1024
+                                        val days = (pkgDays.toIntOrNull() ?: 1).coerceAtLeast(1)
+                                        val durationMinutes = days * 1440
+                                        val finalPrice = pkgPrice.toIntOrNull() ?: calcAutoPrice(monthlyBillText.toIntOrNull() ?: 500, days)
                                         scope.launch {
                                             AdminApiClient.addPackage(
-                                                router, pkgName, pkgMin.toIntOrNull() ?: 1440,
-                                                down, down / 2, pkgDataMb.toIntOrNull() ?: 0, pkgPrice.toIntOrNull() ?: 20
+                                                router, pkgName.ifBlank { "$days দিন প্যাক" }, durationMinutes,
+                                                down, down / 2, pkgDataMb.toIntOrNull() ?: 0, finalPrice
                                             ).onSuccess {
                                                 pkgName = ""
-                                                statusBanner = "নতুন প্যাকেজ যোগ হয়েছে"
+                                                statusBanner = "নতুন প্যাকেজ ($days দিন — ৳$finalPrice) যোগ হয়েছে"
                                                 loadWorkspaceData()
                                             }.onFailure { statusBanner = it.message }
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("প্যাকেজ যোগ করুন") }
+                            }
+                        }
+                    }
+
+                    items(packages, key = { it.id }) { p ->
+                        val d = (p.durationMinutes / 1440).coerceAtLeast(1)
+                        Card {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(p.name, fontWeight = FontWeight.Bold)
+                                    Text("$d দিন (${p.durationMinutes} মি) • ${p.speedDownKbps / 1024} Mbps", fontSize = 12.sp, color = Color(0xFF64748B))
+                                }
+                                Text("৳${p.priceBdt}", fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F766E), fontSize = 16.sp)
                             }
                         }
                     }

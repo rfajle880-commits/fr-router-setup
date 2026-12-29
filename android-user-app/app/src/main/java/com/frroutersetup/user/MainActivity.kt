@@ -71,11 +71,14 @@ fun UserAppScreen() {
     var loading by remember { mutableStateOf(false) }
     var showUrlDialog by remember { mutableStateOf(false) }
 
+    var isDemoMode by remember { mutableStateOf(false) }
+
     fun refreshAll() {
         scope.launch {
             loading = true
             val infoRes = ApiClient.getPortalInfo(baseUrl)
             infoRes.onSuccess { info ->
+                isDemoMode = false
                 portalInfo = info
                 if (selectedPkgId == 0 && info.packages.isNotEmpty()) {
                     selectedPkgId = info.packages.first().id
@@ -90,7 +93,20 @@ fun UserAppScreen() {
                     }
                 }
             }.onFailure {
-                feedbackMsg = Pair(false, it.message ?: "রাউটারের সাথে সংযোগ হচ্ছে না")
+                if (ApiClient.ENABLE_DEMO_MODE) {
+                    isDemoMode = true
+                    val demo = ApiClient.demoPortalInfo()
+                    portalInfo = demo
+                    if (selectedPkgId == 0 && demo.packages.isNotEmpty()) {
+                        selectedPkgId = demo.packages.first().id
+                    }
+                    val st = ApiClient.demoGetStatus()
+                    userStatus = st
+                    countdownSec = st.remainingSeconds
+                    feedbackMsg = null
+                } else {
+                    feedbackMsg = Pair(false, it.message ?: "রাউটারের সাথে সংযোগ হচ্ছে না")
+                }
             }
             loading = false
         }
@@ -105,14 +121,23 @@ fun UserAppScreen() {
             countdownSec -= 1
         }
     }
-    LaunchedEffect(userStatus?.state) {
+    LaunchedEffect(userStatus?.state, isDemoMode) {
         if (userStatus?.state == "pending") {
             while (userStatus?.state == "pending") {
-                delay(5000)
-                val mac = portalInfo?.clientMac ?: ""
-                ApiClient.getStatus(baseUrl, mac, savedToken).onSuccess { st ->
+                delay(2500)
+                if (isDemoMode) {
+                    val st = ApiClient.demoGetStatus()
                     userStatus = st
                     countdownSec = st.remainingSeconds
+                    if (st.sessionToken.isNotBlank()) {
+                        savedToken = st.sessionToken
+                    }
+                } else {
+                    val mac = portalInfo?.clientMac ?: ""
+                    ApiClient.getStatus(baseUrl, mac, savedToken).onSuccess { st ->
+                        userStatus = st
+                        countdownSec = st.remainingSeconds
+                    }
                 }
             }
         }
@@ -170,6 +195,30 @@ fun UserAppScreen() {
         ) {
             if (loading) {
                 item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+            }
+
+            if (isDemoMode && ApiClient.ENABLE_DEMO_MODE) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Demo / প্র্যাকটিস মোড চালু", fontWeight = FontWeight.Bold, color = Color(0xFF92400E), fontSize = 13.sp)
+                                Text("রাউটার কানেক্ট নেই — ৫টি প্যাকেজ ও পেমেন্ট ফ্লো প্র্যাকটিস করতে পারবেন।", fontSize = 11.sp, color = Color(0xFF78350F))
+                            }
+                            TextButton(onClick = { refreshAll() }) { Text("Retry") }
+                        }
+                    }
+                }
             }
 
             // Active / Pending Status Card
@@ -275,7 +324,8 @@ fun UserAppScreen() {
                                         Column(Modifier.weight(1f)) {
                                             Text(p.name, fontWeight = FontWeight.Bold)
                                             val dataLabel = if (p.dataLimitMb > 0) "${p.dataLimitMb / 1024} GB" else "আনলিমিটেড"
-                                            Text("${p.speedDownKbps / 1024} Mbps • $dataLabel", fontSize = 12.sp, color = Color(0xFF64748B))
+                                            val daysLabel = (p.durationMinutes / 1440).coerceAtLeast(1)
+                                            Text("$daysLabel দিন • ${p.speedDownKbps / 1024} Mbps • $dataLabel", fontSize = 12.sp, color = Color(0xFF64748B))
                                         }
                                         Text("৳${p.priceBdt}", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFF0F766E))
                                     }
@@ -314,17 +364,26 @@ fun UserAppScreen() {
                                     onClick = {
                                         prefs.edit().putString("phone", phone).apply()
                                         scope.launch {
-                                            ApiClient.submitPayment(
-                                                baseUrl,
-                                                phone,
-                                                portalInfo?.clientMac ?: "",
-                                                selectedPkgId,
-                                                payMethod,
-                                                trxId
-                                            ).onSuccess { msg ->
+                                            val res = if (isDemoMode && ApiClient.ENABLE_DEMO_MODE) {
+                                                ApiClient.demoSubmitPayment(phone, selectedPkgId, trxId)
+                                            } else {
+                                                ApiClient.submitPayment(
+                                                    baseUrl,
+                                                    phone,
+                                                    portalInfo?.clientMac ?: "",
+                                                    selectedPkgId,
+                                                    payMethod,
+                                                    trxId
+                                                )
+                                            }
+                                            res.onSuccess { msg ->
                                                 feedbackMsg = Pair(true, msg)
                                                 trxId = ""
-                                                refreshAll()
+                                                if (isDemoMode) {
+                                                    userStatus = ApiClient.demoGetStatus()
+                                                } else {
+                                                    refreshAll()
+                                                }
                                             }.onFailure {
                                                 feedbackMsg = Pair(false, it.message ?: "ব্যর্থ হয়েছে")
                                             }
@@ -361,18 +420,28 @@ fun UserAppScreen() {
                                 Button(
                                     onClick = {
                                         scope.launch {
-                                            ApiClient.activateVoucher(baseUrl, voucherCode, phone, portalInfo?.clientMac ?: "")
-                                                .onSuccess { (tok, msg) ->
-                                                    if (tok.isNotBlank()) {
-                                                        savedToken = tok
-                                                        prefs.edit().putString("session_token", tok).apply()
-                                                    }
-                                                    feedbackMsg = Pair(true, msg)
-                                                    voucherCode = ""
-                                                    refreshAll()
-                                                }.onFailure {
-                                                    feedbackMsg = Pair(false, it.message ?: "ব্যর্থ")
+                                            val res = if (isDemoMode && ApiClient.ENABLE_DEMO_MODE) {
+                                                ApiClient.demoActivateVoucher(voucherCode)
+                                            } else {
+                                                ApiClient.activateVoucher(baseUrl, voucherCode, phone, portalInfo?.clientMac ?: "")
+                                            }
+                                            res.onSuccess { (tok, msg) ->
+                                                if (tok.isNotBlank()) {
+                                                    savedToken = tok
+                                                    prefs.edit().putString("session_token", tok).apply()
                                                 }
+                                                feedbackMsg = Pair(true, msg)
+                                                voucherCode = ""
+                                                if (isDemoMode) {
+                                                    val st = ApiClient.demoGetStatus()
+                                                    userStatus = st
+                                                    countdownSec = st.remainingSeconds
+                                                } else {
+                                                    refreshAll()
+                                                }
+                                            }.onFailure {
+                                                feedbackMsg = Pair(false, it.message ?: "ব্যর্থ")
+                                            }
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
@@ -406,15 +475,25 @@ fun UserAppScreen() {
                                 Button(
                                     onClick = {
                                         scope.launch {
-                                            ApiClient.reconnect(baseUrl, phone, reconnectPin, portalInfo?.clientMac ?: "")
-                                                .onSuccess { (tok, msg) ->
-                                                    savedToken = tok
-                                                    prefs.edit().putString("session_token", tok).apply()
-                                                    feedbackMsg = Pair(true, msg)
+                                            val res = if (isDemoMode && ApiClient.ENABLE_DEMO_MODE) {
+                                                ApiClient.demoReconnect(reconnectPin)
+                                            } else {
+                                                ApiClient.reconnect(baseUrl, phone, reconnectPin, portalInfo?.clientMac ?: "")
+                                            }
+                                            res.onSuccess { (tok, msg) ->
+                                                savedToken = tok
+                                                prefs.edit().putString("session_token", tok).apply()
+                                                feedbackMsg = Pair(true, msg)
+                                                if (isDemoMode) {
+                                                    val st = ApiClient.demoGetStatus()
+                                                    userStatus = st
+                                                    countdownSec = st.remainingSeconds
+                                                } else {
                                                     refreshAll()
-                                                }.onFailure {
-                                                    feedbackMsg = Pair(false, it.message ?: "রিকানেক্ট ব্যর্থ")
                                                 }
+                                            }.onFailure {
+                                                feedbackMsg = Pair(false, it.message ?: "রিকানেক্ট ব্যর্থ")
+                                            }
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()

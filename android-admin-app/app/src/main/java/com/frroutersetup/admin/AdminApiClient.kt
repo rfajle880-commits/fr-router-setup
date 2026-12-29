@@ -79,6 +79,9 @@ data class WgLivePeer(
 
 object AdminApiClient {
 
+    // TODO: Set to false when removing Demo mode in production release
+    const val ENABLE_DEMO_MODE = true
+
     private val demoRequests = mutableListOf(
         JSONObject()
             .put("id", 101)
@@ -106,8 +109,11 @@ object AdminApiClient {
             .put("remaining_seconds", 864000L)
     )
     private val demoPackages = mutableListOf(
-        JSONObject().put("id", 1).put("name", "১ দিন আনলিমিটেড (5 Mbps)").put("duration_minutes", 1440).put("speed_down_kbps", 5120).put("speed_up_kbps", 2048).put("data_limit_mb", 0).put("price_bdt", 20),
-        JSONObject().put("id", 2).put("name", "৭ দিন সুপার (10 Mbps)").put("duration_minutes", 10080).put("speed_down_kbps", 10240).put("speed_up_kbps", 4096).put("data_limit_mb", 15360).put("price_bdt", 100)
+        JSONObject().put("id", 1).put("name", "১ দিন প্যাক (5 Mbps)").put("duration_minutes", 1440).put("speed_down_kbps", 5120).put("speed_up_kbps", 2048).put("data_limit_mb", 0).put("price_bdt", 17),
+        JSONObject().put("id", 2).put("name", "৩ দিন প্যাক (8 Mbps)").put("duration_minutes", 4320).put("speed_down_kbps", 8192).put("speed_up_kbps", 3072).put("data_limit_mb", 0).put("price_bdt", 50),
+        JSONObject().put("id", 3).put("name", "৭ দিন সুপার (10 Mbps)").put("duration_minutes", 10080).put("speed_down_kbps", 10240).put("speed_up_kbps", 4096).put("data_limit_mb", 15360).put("price_bdt", 117),
+        JSONObject().put("id", 4).put("name", "১৫ দিন ফ্যামিলি (15 Mbps)").put("duration_minutes", 21600).put("speed_down_kbps", 15360).put("speed_up_kbps", 5120).put("data_limit_mb", 40960).put("price_bdt", 250),
+        JSONObject().put("id", 5).put("name", "৩০ দিন মাসিক (20 Mbps)").put("duration_minutes", 43200).put("speed_down_kbps", 20480).put("speed_up_kbps", 8192).put("data_limit_mb", 0).put("price_bdt", 500)
     )
     private val demoAdmins = mutableListOf(
         JSONObject().put("id", 1).put("username", "admin").put("role", "super_admin").put("api_token", "adm_demo_token_001")
@@ -191,6 +197,15 @@ object AdminApiClient {
                     demoPackages.add(JSONObject(body.toString()).put("id", demoPackages.size + 1))
                 }
                 201 to JSONObject().put("ok", true)
+            }
+
+            method == "PUT" && path.matches(Regex("^/admin/packages/\\d+$")) -> {
+                val id = path.split("/").lastOrNull()?.toIntOrNull()
+                val idx = demoPackages.indexOfFirst { it.optInt("id") == id }
+                if (idx >= 0 && body != null) {
+                    demoPackages[idx] = JSONObject(body.toString()).put("id", id)
+                }
+                200 to JSONObject().put("ok", true)
             }
 
             method == "POST" && path == "/admin/vouchers/generate" -> {
@@ -426,6 +441,28 @@ object AdminApiClient {
             .put("price_bdt", priceBdt)
         val (code, j) = call(router, "POST", "/admin/packages", body)
         if (code !in 200..299) error(j.optString("error", "Add package failed"))
+    }
+
+    suspend fun updatePackage(
+        router: RouterEntry,
+        packageId: Int,
+        name: String,
+        durationMin: Int,
+        downKbps: Int,
+        upKbps: Int,
+        dataLimitMb: Int,
+        priceBdt: Int
+    ): Result<Unit> = runCatching {
+        val body = JSONObject()
+            .put("name", name)
+            .put("duration_minutes", durationMin)
+            .put("speed_down_kbps", downKbps)
+            .put("speed_up_kbps", upKbps)
+            .put("data_limit_mb", dataLimitMb)
+            .put("price_bdt", priceBdt)
+            .put("is_active", 1)
+        val (code, j) = call(router, "PUT", "/admin/packages/$packageId", body)
+        if (code !in 200..299) error(j.optString("error", "Update package failed"))
     }
 
     suspend fun generateVouchers(router: RouterEntry, packageId: Int, count: Int): Result<List<String>> = runCatching {

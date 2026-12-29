@@ -148,7 +148,7 @@ def test_full_api_flow():
         # 1. Public portal info
         code, data = call_api(env, "GET", "/portal/info")
         assert code == 200 and data["brand_name"] == "FR Router Setup"
-        assert len(data["packages"]) == 4
+        assert len(data["packages"]) == 5
         assert data["client_mac"] == "aa:bb:cc:dd:ee:01"
         pkg_id = data["packages"][0]["id"]
         print("[PASS] GET /portal/info + auto MAC resolution")
@@ -254,7 +254,7 @@ def test_full_api_flow():
 
         # 10. Config Export & Import (Automation 2 Clone)
         code, exp = call_api(env, "GET", "/admin/config/export", token=tok)
-        assert code == 200 and len(exp["packages"]) == 4
+        assert code == 200 and len(exp["packages"]) == 5
         code, imp = call_api(env, "POST", "/admin/config/import", exp, token=tok)
         assert code == 200
         print("[PASS] Automation 2 Config Export & Import Clone")

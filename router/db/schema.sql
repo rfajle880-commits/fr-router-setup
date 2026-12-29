@@ -97,19 +97,23 @@ INSERT OR IGNORE INTO router_settings (key, value) VALUES
     ('wg_hub_endpoint', ''),
     ('wg_hub_pubkey', '');
 
--- Default Starter Packages (Customizable from Admin App)
+-- Default Starter Packages (Monthly base 500 BDT: round((500/30)*days))
 INSERT INTO packages (name, duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active)
-SELECT '১ দিন আনলিমিটেড (5 Mbps)', 1440, 5120, 2048, 0, 20, 1
+SELECT '১ দিন প্যাক (5 Mbps)', 1440, 5120, 2048, 0, 17, 1
 WHERE NOT EXISTS (SELECT 1 FROM packages);
 
 INSERT INTO packages (name, duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active)
-SELECT '৭ দিন সুপার (10 Mbps)', 10080, 10240, 4096, 15360, 100, 1
+SELECT '৩ দিন প্যাক (8 Mbps)', 4320, 8192, 3072, 0, 50, 1
 WHERE (SELECT COUNT(*) FROM packages) = 1;
 
 INSERT INTO packages (name, duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active)
-SELECT '১৫ দিন ফ্যামিলি (15 Mbps)', 21600, 15360, 5120, 40960, 180, 1
+SELECT '৭ দিন সুপার (10 Mbps)', 10080, 10240, 4096, 15360, 117, 1
 WHERE (SELECT COUNT(*) FROM packages) = 2;
 
 INSERT INTO packages (name, duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active)
-SELECT '১ মাস প্রো (20 Mbps)', 43200, 20480, 8192, 0, 300, 1
+SELECT '১৫ দিন ফ্যামিলি (15 Mbps)', 21600, 15360, 5120, 40960, 250, 1
 WHERE (SELECT COUNT(*) FROM packages) = 3;
+
+INSERT INTO packages (name, duration_minutes, speed_down_kbps, speed_up_kbps, data_limit_mb, price_bdt, is_active)
+SELECT '৩০ দিন মাসিক (20 Mbps)', 43200, 20480, 8192, 0, 500, 1
+WHERE (SELECT COUNT(*) FROM packages) = 4;
